@@ -1,0 +1,7 @@
+# Build output and editor files
+.vs/
+.idea/
+obj/
+bin/
+*.user
+packages.lock.json

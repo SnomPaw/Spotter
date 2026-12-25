@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <!-- Plugin manifest -->
+  <PropertyGroup>
+    <Name>Spotter</Name>
+    <Version>1.28.2.0</Version>
+    <Author>Snom</Author>
+    <Punchline>See who is around you, and who targets you.</Punchline>
+    <Description>Lists everyone around you with their sync plugin, points an arrow at whoever you are looking for, and shows who targets you now and who did before.</Description>
+    <RepoUrl>https://github.com/SnomPaw/Spotter</RepoUrl>
+    <Tags>players;list;target;sync</Tags>
+  </PropertyGroup>
+
+  <!-- Build settings -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>Spotter</AssemblyName>
+    <RootNamespace>Spotter</RootNamespace>
+    <!-- Or a build writes the address of the folder's own repository into the pdb, and into the dll (Dalamud's SDK turns that one on). -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <PublishRepositoryUrl>false</PublishRepositoryUrl>
+  </PropertyGroup>
+
+  <!-- Dalamud shows a dev plugin's icon from images/icon.png next to its dll. A release gets it from the packager. -->
+  <ItemGroup Condition="'$(Configuration)' != 'Release'">
+    <Content Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

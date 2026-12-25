@@ -1,0 +1,80 @@
+# Builds and tests every push. In the public repository a new version is also released, with the
+# zip and the repo.json that Dalamud reads (its address is in the README).
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Get Dalamud
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/dalamud.zip" https://goatcorp.github.io/dalamud-distrib/latest.zip
+          unzip -q "$RUNNER_TEMP/dalamud.zip" -d "$RUNNER_TEMP/dalamud"
+          echo "DALAMUD_HOME=$RUNNER_TEMP/dalamud" >> "$GITHUB_ENV"
+
+      - name: Test
+        run: |
+          dotnet run --project tests | tee test.txt
+          tail -1 test.txt | grep -qx 'ALL OK'
+          dotnet run --project tests -p:DefineConstants=NEWER | tee test.txt
+          tail -1 test.txt | grep -qx 'ALL OK'
+
+      - name: Build
+        run: dotnet build Spotter.slnx -c Release
+
+      - name: Put the files together
+        run: |
+          mkdir out
+          made=Spotter/bin/x64/Release/Spotter
+          cp "$made/latest.zip" out/Spotter.zip
+          version=$(jq -r .AssemblyVersion "$made/Spotter.json" | sed 's/\.0$//')
+          echo "$version" > out/version.txt
+          awk -v head="## $version" '$0 == head { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md | sed '/./,$!d' > out/notes.md
+          test -s out/notes.md
+          page="https://github.com/$GITHUB_REPOSITORY"
+          jq --rawfile notes out/notes.md --arg zip "$page/releases/download/v$version/Spotter.zip" \
+             --arg icon "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/Spotter/images/icon.png" \
+             '[. + {IconUrl: $icon, Changelog: ($notes | rtrimstr("\n")), LastUpdate: (now | floor),
+                    DownloadLinkInstall: $zip, DownloadLinkUpdate: $zip, DownloadLinkTesting: $zip}]' \
+             "$made/Spotter.json" > out/repo.json
+          cat out/repo.json
+          unzip -l out/Spotter.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out
+          path: out
+
+  release:
+    needs: build
+    if: github.repository == 'SnomPaw/Spotter'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: out
+
+      - name: Release a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="v$(cat version.txt)"
+          if gh release view "$tag" > /dev/null 2>&1; then echo "$tag is released already."; exit 0; fi
+          gh release create "$tag" Spotter.zip repo.json --target "$GITHUB_SHA" --title "$tag" --notes-file notes.md

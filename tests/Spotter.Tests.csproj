@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The one that comes with the SDK, so nothing has to be downloaded. -->
+    <Reference Include="$(NetCoreTargetingPackRoot)/../sdk/$(NETCoreSdkVersion)/Newtonsoft.Json.dll" />
+    <Compile Include="../Spotter/SpotKind.cs" />
+    <Compile Include="../Spotter/SpotEntry.cs" />
+    <Compile Include="../Spotter/SpotList.cs" />
+    <Compile Include="../Spotter/SpotArrow.cs" />
+    <Compile Include="../Spotter/TargetLog.cs" />
+    <Compile Include="../Spotter/TargetMemory.cs" />
+    <Compile Include="../Spotter/TargetChime.cs" />
+    <Compile Include="../Spotter/SpotterSettings.cs" />
+    <Compile Include="../Spotter/SpotFade.cs" />
+    <Compile Include="../Spotter/VisibleLines.cs" />
+    <Compile Include="../Spotter/IconCentering.cs" />
+    <Compile Include="../Spotter/IconGap.cs" />
+    <Compile Include="../Spotter/OpenedProfiles.cs" />
+    <Compile Include="../Spotter/SpotTimer.cs" />
+    <Compile Include="../Spotter/SpotPointer.cs" />
+    <Compile Include="../Spotter/SyncPairs.cs" />
+    <Compile Include="../Spotter/PlayerSyncPairs.cs" />
+    <Compile Include="../Spotter/LightlessPairs.cs" />
+    <Compile Include="../Spotter/ModLoad.cs" />
+    <Compile Include="../Spotter/PluginInsides.cs" />
+    <Compile Include="../Spotter/SpotChanges.cs" />
+    <Compile Include="../Spotter/SettingsWatch.cs" />
+    <Compile Include="../Spotter/SpotCounts.cs" />
+    <Compile Include="../Spotter/NameColor.cs" />
+    <Compile Include="../Spotter/AutoPauses.cs" />
+    <Compile Include="../Spotter/SpotButtons.cs" />
+    <Compile Include="../Spotter/WatchedPlayer.cs" />
+    <Compile Include="../Spotter/PlayerChecks.cs" />
+    <Compile Include="../Spotter/SearchFolders.cs" />
+    <Compile Include="../Spotter/NearFirst.cs" />
+    <Compile Include="../Spotter/SpotClicks.cs" />
+    <Compile Include="../Spotter/ChatWord.cs" />
+    <Compile Include="../Spotter/ChatPlace.cs" />
+    <Compile Include="../Spotter/TargetGaps.cs" />
+    <Compile Include="../Spotter/SyncPlugin.cs" />
+    <Compile Include="../Spotter/ModdedSound.cs" />
+    <Compile Include="../Spotter/SlappyPairs.cs" />
+  </ItemGroup>
+</Project>
