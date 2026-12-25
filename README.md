@@ -18,7 +18,7 @@ A Dalamud plugin for Final Fantasy XIV.
 - **Auto-paused people**: who around you PlayerSync or Lightless paused because of your limits, how heavy they are, and one click to whitelist and resume them.
 - **Player search**: names you look for, from one world or any. You hear a sound when one of them comes near, and their name gets a color you pick. A button asks the game's own player search whether they are online on your world, also for a name that is not in the list. Folders keep names together (right-click one to search, rename, move or delete it), and whoever is near you is at the top of theirs.
 - **Chat words**: words you pick, like your name, are colored in the chat, and you hear a sound when somebody else says one. Each has its own color and sound, and you pick the channels.
-- **Slappy & Grabby**: the speaker in the list also shows whom you hear from that plugin, and a click on it mutes them there.
+- **Mute sounds from beyond your sync plugins**: the speaker in the list also shows whom you hear through a supported plugin that is not a sync plugin, and a click on it mutes them there.
 - **Colored names in the game**: the names above your pairs can have the color of their sync plugin, one checkbox for each.
 - **An eye in the server info bar**, or another symbol you pick, that opens Spotter; a right-click opens who targeted you.
 
@@ -35,20 +35,6 @@ A Dalamud plugin for Final Fantasy XIV.
 | `/spotter options` | The options |
 | `/spotter log` | The log file, for when something does not work |
 
-## Building
-
-Needs the .NET 10 SDK and a Dalamud that was started once.
-
-```
-dotnet build Spotter.slnx -c Debug
-```
-
-Then add the path of the `Spotter.dll` that the build prints under `/xlsettings` > Experimental > Dev Plugin Locations, and turn Spotter on in `/xlplugins` > Dev Tools.
-
-## License
-
-[MIT](LICENSE)
-
 ## Installing
 
 1. Open `/xlsettings` in the game and go to the "Experimental" tab.
@@ -58,3 +44,7 @@ Then add the path of the `Spotter.dll` that the build prints under `/xlsettings`
    https://github.com/SnomPaw/Spotter/releases/latest/download/repo.json
    ```
 3. Look for Spotter in `/xlplugins` and install it. Updates show up there too.
+
+## License
+
+[MIT](LICENSE)

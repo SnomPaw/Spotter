@@ -10,7 +10,7 @@
 
 ## 1.28.0
 
-- Slappy & Grabby: whoever you hear from it gets the green speaker too and counts for "By sound". A click on that speaker mutes them in Slappy & Grabby, for you only. Whoever is muted keeps a crossed out speaker, and a click on that lets you hear them again.
+- Mute sounds from beyond your sync plugins: whoever you hear through a supported plugin that is not a sync plugin gets the green speaker too and counts for "By sound". A click on that speaker mutes them in that plugin, for you only. Whoever is muted keeps a crossed out speaker, and a click on that lets you hear them again.
 
 ## 1.27.0
 
