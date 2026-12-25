@@ -66,17 +66,14 @@ public sealed class SpotterPlugin : IDalamudPlugin
 
         commands.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Opens Spotter: see who is around you, point an arrow at them, and see who targets you.\n" +
+            // Short on purpose: this is in the plugin list. The README has all of them.
+            HelpMessage = "Opens Spotter.\n" +
                           "/spotter target (or ptom): the small window with who targeted you\n" +
-                          "/spotter paused: who around you was auto-paused by a sync plugin\n" +
-                          "/spotter search: names to look for, with a sound when one of them comes near\n" +
-                          "/spotter chat: words to notice in the chat, with a color and a sound\n" +
-                          "/spotter dot: the dot in the world on who targets you\n" +
-                          "/spotter options: the options\n" +
+                          "/spotter search (or /psearch): names to look for, with a sound when one of them comes near\n" +
                           "/spotter log: the log file, for when something does not work"
         });
         commands.AddHandler(CommandNameCapital, new CommandInfo(OnCommand) { ShowInHelp = false });
-        commands.AddHandler(CommandNameSearch, new CommandInfo((_, _) => _spotter.Command("search")) { HelpMessage = "Opens Spotter's player search." });
+        commands.AddHandler(CommandNameSearch, new CommandInfo((_, _) => _spotter.Command("search")) { ShowInHelp = false });
 
         plugin.UiBuilder.DisableGposeUiHide = true;
         plugin.UiBuilder.Draw += _windows.Draw;

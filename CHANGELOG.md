@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.28.4
+
+- The plugin list only shows the main commands. The others still work, and the README has all of them.
+
+## 1.28.3
+
+- Fixed: Spotter had no icon in the list of installed plugins.
+
 ## 1.28.2
 
 - Chat words: another example in the text about "Whole words only".
