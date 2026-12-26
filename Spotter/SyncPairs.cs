@@ -182,6 +182,23 @@ public abstract class SyncPairs(SpotKind kind, string pluginName, Action<string>
         }
     }
 
+    /// <summary>
+    /// They are not connected to the plugin. A pair that is paused counts as offline too, but that is something else, so not
+    /// for those.
+    /// </summary>
+    public bool IsOffline(string uid)
+    {
+        try
+        {
+            return ByUid(uid) is { } pair && PluginInsides.Read(pair, "IsOnline") is false && PluginInsides.Read(pair, "IsPaused") is false && !PausedYou(pair);
+        }
+        catch (Exception ex)
+        {
+            Problem($"Whether a {Label} pair is online could not be read: {PluginInsides.Reason(ex)}");
+            return false;
+        }
+    }
+
     /// <summary>Your limits paused them, or you blocked them for good.</summary>
     public bool StaysHidden(string uid)
     {

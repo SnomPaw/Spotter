@@ -156,6 +156,8 @@ public sealed class SyncSources : IPairSwitch
 
     public bool? IsOn(SpotKind plugin) => Array.Find(_insides, i => i.Kind == plugin)?.IsOn();
 
+    public bool IsOffline(SpotKind plugin, string uid) => Array.Find(_insides, i => i.Kind == plugin)?.IsOffline(uid) == true;
+
     public void Dress(SyncedPair pair) => Array.Find(_insides, i => i.Kind == pair.Plugin)?.Dress(pair);
 
     /// <summary>Paired in this plugin, whatever others they are paired in.</summary>

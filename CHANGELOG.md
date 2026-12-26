@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.29.6
+
+- People you have twice: when they turn off the sync plugin you keep them in, they are resumed in the other one after 8 seconds instead of 30. This matters most when both of you use this option, since only one of you has the pause.
+- People you have twice: turning that plugin off yourself resumes everybody after 5 seconds now, also those who came near less than a minute ago.
+
 ## 1.29.5
 
 - People you have twice: they are also resumed in the other sync plugin when you pause them in the one you keep them in, for example because that one is slow. Resume them there, and they are paused in the other one again. To hide somebody, pause them in both. Whoever your limits paused or you blocked is not resumed.

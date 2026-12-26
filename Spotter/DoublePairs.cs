@@ -39,6 +39,9 @@ public interface IPairSwitch
     /// <summary>True while the plugin is connected, false when you turned it off, and null for anything else, like a lost connection.</summary>
     bool? IsOn(SpotKind plugin);
 
+    /// <summary>They are not connected to that plugin themselves. Not for a pair that is paused, also when it was them.</summary>
+    bool IsOffline(SpotKind plugin, string uid);
+
     /// <summary>Puts their mods on them again: the other plugin undoes the whole look of somebody it pauses.</summary>
     void Dress(SyncedPair pair);
 }
@@ -74,8 +77,14 @@ public sealed class DoublePairs(SpotterSettings settings, IPairSwitch plugins, A
     private static readonly TimeSpan DroppedFor = TimeSpan.FromSeconds(5);
 
     /// <summary>
-    /// Only then the short wait counts: after a change of the zone, ZoneSync has both of you join again, each after a delay
-    /// of 10 seconds or more.
+    /// When they turned it off. The pause of the one of you who has it holds back both, and theirs cannot take it away, so
+    /// this should not take long. Turning it off and on again takes 5 seconds, and nobody should be swapped for that.
+    /// </summary>
+    private static readonly TimeSpan OfflineFor = TimeSpan.FromSeconds(8);
+
+    /// <summary>
+    /// Only then the short wait counts for somebody who is no pair anymore: after a change of the zone, ZoneSync has both of
+    /// you join again, each after a delay of 10 seconds or more.
     /// </summary>
     private static readonly TimeSpan SettledAfter = TimeSpan.FromMinutes(1);
 
@@ -87,8 +96,8 @@ public sealed class DoublePairs(SpotterSettings settings, IPairSwitch plugins, A
     private readonly Dictionary<string, DateTime> _both = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTime> _missing = new(StringComparer.Ordinal);
 
-    /// <summary>The same for those who are no pair there anymore.</summary>
-    private readonly Dictionary<string, DateTime> _dropped = new(StringComparer.Ordinal);
+    /// <summary>The same for those where it is known why, so there is less to wait for.</summary>
+    private readonly Dictionary<string, (Reason Why, DateTime Since)> _dropped = new(StringComparer.Ordinal);
 
     /// <summary>Whom you paused in the plugin that stays, and since when.</summary>
     private readonly Dictionary<string, DateTime> _byYou = new(StringComparer.Ordinal);
@@ -115,6 +124,15 @@ public sealed class DoublePairs(SpotterSettings settings, IPairSwitch plugins, A
     /// <summary>You resumed them yourself, or it did not work: not again until this is turned on anew.</summary>
     private readonly HashSet<string> _leaveAlone = new(StringComparer.Ordinal);
     private DateTime _next;
+
+    /// <summary>Why the plugin that stays does not have somebody.</summary>
+    private enum Reason
+    {
+        NoPair,
+        TheyAreOffline,
+        TurnedOff,
+    }
+
     private (bool On, SpotKind Keep) _choice;
 
     /// <summary>For the log, or null when there is nothing to say.</summary>
@@ -233,15 +251,16 @@ public sealed class DoublePairs(SpotterSettings settings, IPairSwitch plugins, A
 
             sent++;
             var off = plugins.IsOn(keep) == false;
-            // That was you too, so it does not count as something that goes wrong.
-            if (off)
+            var offline = !off && _dropped.TryGetValue(held.Person, out var why) && why.Why == Reason.TheyAreOffline;
+            // That was one of you, so it does not count as something that goes wrong.
+            if (off || offline)
                 _pauses.Remove(held.Person);
             if (_byYou.ContainsKey(held.Person))
                 log($"You paused somebody in {SpotKinds.Label(keep)}, so they are resumed in {SpotKinds.Label(held.Plugin)}.");
             else if (off)
                 log($"{SpotKinds.Label(keep)} is turned off, so somebody is resumed in {SpotKinds.Label(held.Plugin)}.");
             else if (_missing.TryGetValue(held.Person, out var missing))
-                log($"{SpotKinds.Label(keep)} has not had somebody for {(now - missing).TotalSeconds:0} s who is paused in {SpotKinds.Label(held.Plugin)}, so they are resumed there.");
+                log($"{SpotKinds.Label(keep)} has not had somebody for {(now - missing).TotalSeconds:0} s who is paused in {SpotKinds.Label(held.Plugin)}{(offline ? " (they are offline)" : string.Empty)}, so they are resumed there.");
         }
 
         return sent;
@@ -282,13 +301,23 @@ public sealed class DoublePairs(SpotterSettings settings, IPairSwitch plugins, A
         _bare.Remove(held.Person);
         _missing.TryAdd(held.Person, now);
         // Not there because it lost its connection is something else than not a pair anymore.
-        if (paused != null || plugins.IsOn(keep) == null)
+        Reason? why = plugins.IsOn(keep) switch
+        {
+            false => Reason.TurnedOff,
+            true when paused == null => Reason.NoPair,
+            true when plugins.IsOffline(keep, held.KeptUid) => Reason.TheyAreOffline,
+            _ => null,
+        };
+        if (why is not { } reason)
             _dropped.Remove(held.Person);
-        else
-            _dropped.TryAdd(held.Person, now);
-        return now - _missing[held.Person] >= MissingFor ||
-               _dropped.TryGetValue(held.Person, out var since) && now - since >= DroppedFor &&
-               _near.TryGetValue(held.Person, out var near) && since - near >= SettledAfter;
+        else if (!_dropped.TryGetValue(held.Person, out var before) || before.Why != reason)
+            _dropped[held.Person] = (reason, now);
+        return now - _missing[held.Person] >= MissingFor || _dropped.TryGetValue(held.Person, out var dropped) && dropped.Why switch
+        {
+            Reason.TurnedOff => now - dropped.Since >= DroppedFor,
+            Reason.TheyAreOffline => now - dropped.Since >= OfflineFor,
+            _ => now - dropped.Since >= DroppedFor && _near.TryGetValue(held.Person, out var near) && dropped.Since - near >= SettledAfter,
+        };
     }
 
     private void Found(string person)
