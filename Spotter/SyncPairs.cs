@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -167,6 +168,54 @@ public abstract class SyncPairs(SpotKind kind, string pluginName, Action<string>
         return false;
     }
 
+    /// <summary>Whether you paused this pair, or null when the plugin does not know them right now.</summary>
+    public bool? IsPaused(string uid)
+    {
+        try
+        {
+            return ByUid(uid) is { } pair ? PluginInsides.Read(pair, "IsPaused") as bool? : null;
+        }
+        catch (Exception ex)
+        {
+            Problem($"Whether a {Label} pair is paused could not be read: {PluginInsides.Reason(ex)}");
+            return null;
+        }
+    }
+
+    /// <summary>Pauses or resumes a pair like the button in the plugin does. False when that was not possible.</summary>
+    public bool SetPaused(string uid, bool paused)
+    {
+        try
+        {
+            if (ByUid(uid) is { } pair && PluginInsides.Read(pair, "UserData") is { } user && Send(user, paused))
+                return true;
+
+            Problem($"{Label} has no way anymore to {(paused ? "pause" : "resume")} somebody.");
+        }
+        catch (Exception ex)
+        {
+            Problem($"Somebody could not be {(paused ? "paused" : "resumed")} in {Label}: {PluginInsides.Reason(ex)}");
+        }
+
+        return false;
+    }
+
+    /// <summary>Has the plugin put their mods on them again, also if it thinks that they are.</summary>
+    public void Dress(SyncedPair pair)
+    {
+        try
+        {
+            if (pair.Pair.GetType().GetMethod(DressMethod) is { } dress && dress.GetParameters() is { Length: > 0 } wants && wants[0].ParameterType == typeof(bool))
+                dress.Invoke(pair.Pair, [true, .. wants.Skip(1).Select(p => p.DefaultValue)]);
+            else
+                Problem($"{Label} has no way anymore to put somebody's mods on again.");
+        }
+        catch (Exception ex)
+        {
+            Problem($"{Label} could not put somebody's mods on again: {PluginInsides.Reason(ex)}");
+        }
+    }
+
     /// <summary>All buttons of this frame are drawn.</summary>
     public virtual void EndButtons()
     {
@@ -197,6 +246,12 @@ public abstract class SyncPairs(SpotKind kind, string pluginName, Action<string>
     protected abstract SyncedPair Describe(object pair);
 
     protected abstract float? Draw(SyncedPair pair);
+
+    /// <summary>For <see cref="SetPaused"/>: what the plugin's own button sends.</summary>
+    protected abstract bool Send(object user, bool paused);
+
+    /// <summary>The method of a pair for <see cref="Dress"/>. The first thing it wants is whether to do it in any case.</summary>
+    protected abstract string DressMethod { get; }
 
     /// <summary>For <see cref="Resume"/>. False when something for it is missing, and then nothing was changed.</summary>
     protected virtual bool LetPlay(SyncedPair pair, PauseReason reason) => false;

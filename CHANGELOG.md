@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.29.1
+
+- People you have twice: whoever is paired with you in both PlayerSync and Lightless can be paused in one of them by itself as soon as they come near, so their mods are not downloaded and loaded twice. You pick which one stays, and they are resumed when that one does not have them anymore. Off until you turn it on in the options.
+- People who are synced through a plugin Spotter does not know are counted at the top too, in yellow. That one cannot be connected or disconnected there.
+
 ## 1.28.4
 
 - The plugin list only shows the main commands. The others still work, and the README has all of them.

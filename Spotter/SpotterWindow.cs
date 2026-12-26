@@ -91,6 +91,7 @@ public sealed class SpotterWindow : Window, IDisposable
     private readonly SpotTimer _timer = new();
     private readonly SpotChanges _changes;
     private readonly SlappyPairs _slappy;
+    private readonly DoublePairs _doubles;
     private readonly SyncBar _syncBar;
 
     /// <summary>How many pairs of each sync plugin are around. Who is paired in two counts for both.</summary>
@@ -172,6 +173,7 @@ public sealed class SpotterWindow : Window, IDisposable
         _slappy = new SlappyPairs(host.Log);
         _syncBar = new SyncBar(host, _changes, kind => _pairsAround.GetValueOrDefault(kind));
         _autoPauses = new AutoPauses(host.Settings, host.Save);
+        _doubles = new DoublePairs(host.Settings, _sources, host.Save, host.Log);
         foreach (var known in _autoPauses.Known)
             _sources.Remember(known.Plugin, known.Person, known.Uid);
         _list.SetSort(host.Settings.Sort);
@@ -484,15 +486,23 @@ public sealed class SpotterWindow : Window, IDisposable
         _nextLook = now + LookEveryMs;
         var since = SpotTimer.Now;
         var players = new List<SpotEntry>();
-        if (_host.Objects[0] != null)
+        var both = new List<BothPairs>();
+        if (_host.Objects[0] is { } me)
         {
             _sources.Refresh();
             for (var i = 1; i < FirstCopySlot; i++)
-                if (_host.Objects[i] is IPlayerCharacter player && player.GameObjectId is not (0 or NoObject))
-                    players.Add(IfWatched(_sources.Describe(Person(player, SpotKind.Player, 0f), player.Address, player.ObjectIndex)));
+            {
+                if (_host.Objects[i] is not IPlayerCharacter player || player.GameObjectId is 0 or NoObject)
+                    continue;
+
+                var person = _sources.Describe(Person(player, SpotKind.Player, 0f), player.Address, player.ObjectIndex);
+                players.Add(IfWatched(person));
+                both.Add(_sources.Both(person.Key, player.Address, me.Address));
+            }
         }
 
         SeeEveryone(players);
+        PauseDoubles(both);
         _names.Looked(since);
     }
 
@@ -514,6 +524,13 @@ public sealed class SpotterWindow : Window, IDisposable
         _host.Log("Somebody from the player search came near.");
         if (_host.Settings.WatchedSound)
             GameSounds.Play(_host.Settings.WatchedSoundNumber);
+    }
+
+    /// <summary>Not in group pose or PvP: the sync plugins do not always have everybody there.</summary>
+    private void PauseDoubles(IReadOnlyCollection<BothPairs> around)
+    {
+        if (!_host.Login.Posing && !_host.Client.IsPvP)
+            _doubles.Look(around, DateTime.UtcNow);
     }
 
     private SpotEntry IfWatched(SpotEntry person) => _host.Settings.Watched.Exists(w => w.Is(person)) ? person with { Watched = true } : person;
@@ -626,6 +643,7 @@ public sealed class SpotterWindow : Window, IDisposable
             var around = new List<SpotEntry>();
             var players = new Dictionary<string, SpotEntry>(StringComparer.Ordinal);
             var pairs = new Dictionary<SpotKind, int>();
+            var both = new List<BothPairs>();
             var me = _host.Objects[0];
             if (me != null)
             {
@@ -658,6 +676,9 @@ public sealed class SpotterWindow : Window, IDisposable
                         foreach (var plugin in SyncPlugin.All)
                             if (_sources.Has(plugin.Kind, obj.Address))
                                 pairs[plugin.Kind] = pairs.GetValueOrDefault(plugin.Kind) + 1;
+                        if (person.Kind == SpotKind.OtherSync)
+                            pairs[SpotKind.OtherSync] = pairs.GetValueOrDefault(SpotKind.OtherSync) + 1;
+                        both.Add(_sources.Both(person.Key, obj.Address, me.Address));
                         if (person.Kind != SpotKind.Player || _host.Settings.ShowPlayers || _list.Locked || person.Watched || person.Targeting && !apart)
                             around.Add(person);
                     }
@@ -673,6 +694,7 @@ public sealed class SpotterWindow : Window, IDisposable
             _pairsAround = pairs;
             _history = null;
             SeeEveryone(players.Values);
+            PauseDoubles(both);
             _paused = _autoPauses.Among(players.Values);
             _watched = WatchedAmong(players.Values);
             _nextLook = Environment.TickCount64 + LookEveryMs;
@@ -904,6 +926,7 @@ public sealed class SpotterWindow : Window, IDisposable
         {
             _pointer.Hover(entry.Id);
             ImGui.SetTooltip(($"{SpotKinds.Label(entry.Kind)}{(entry.Sync is { Paused: true } paused && paused.Plugin == entry.Kind ? " (paused)" : string.Empty)}, {entry.Distance:0} yalms away\n" +
+                             (_doubles.PausedIn(entry.Key) is { } twice ? $"Paused in {SpotKinds.Label(twice)} by Spotter, or you would have them twice\n" : string.Empty) +
                              (entry.Sync?.Load is { } load ? $"\n{load.Text}\n\n" : string.Empty) +
                              SpotClicks.Help(_host.Settings, locked, entry.Kind == SpotKind.Npc)).TrimEnd());
         }

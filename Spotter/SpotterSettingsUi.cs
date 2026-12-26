@@ -218,7 +218,46 @@ public static class SpotterSettingsUi
             DrawAddSync(host);
         }
 
+        DrawDoubles(settings, host.Save);
         ImGui.Spacing();
+    }
+
+    /// <summary>For people who are paired with you in PlayerSync and in Lightless.</summary>
+    private static void DrawDoubles(SpotterSettings settings, Action save)
+    {
+        if (Tick("Pause people you have twice##spotDoubles", settings.PauseDoubles,
+                "For people around you who are paired with you in both PlayerSync and Lightless Sync:\n" +
+                "Spotter pauses them in one, so their mods are not downloaded and loaded twice.\n" +
+                "They are resumed when the other one does not have them anymore, and when you turn this off.\n\n" +
+                "It is a normal pause, so they see you as offline there too. Whoever you paused yourself stays paused,\n" +
+                "and whoever you resume yourself is left alone.\n\n" +
+                "Turn this off and wait a moment before you remove Spotter, or they stay paused."))
+        {
+            settings.PauseDoubles = !settings.PauseDoubles;
+            save();
+        }
+
+        using var indent = ImRaii.PushIndent();
+        using (ImRaii.Disabled(!settings.PauseDoubles))
+        {
+            ImGui.SetNextItemWidth(130f * ImGuiHelpers.GlobalScale);
+            using var combo = ImRaii.Combo("Keep them in##spotKeepSync", SpotKinds.Label(settings.KeepSync));
+            if (combo)
+            {
+                foreach (var kind in new[] { SpotKind.PlayerSync, SpotKind.Lightless })
+                {
+                    if (!ImGui.Selectable(SpotKinds.Label(kind), kind == settings.KeepSync) || kind == settings.KeepSync)
+                        continue;
+
+                    settings.KeepSync = kind;
+                    save();
+                }
+            }
+        }
+
+        // Also after it was turned off, until everybody is back.
+        if (settings.DoublePaused.Count > 0)
+            ImGui.TextDisabled($"{settings.DoublePaused.Count} paused by Spotter");
     }
 
     /// <summary>A plugin that was added. True when it is to be removed.</summary>

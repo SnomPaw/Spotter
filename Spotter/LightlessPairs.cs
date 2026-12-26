@@ -21,6 +21,9 @@ public sealed class LightlessPairs(Action<string> log) : SyncPairs(SpotKind.Ligh
     private const string WindowType = "LightlessSync.UI.CompactUi";
     private const string LimitsType = "LightlessSync.LightlessConfiguration.PlayerPerformanceConfigService";
     private const string PausingType = "LightlessSync.Services.PlayerPerformanceService";
+    private const string MediatorType = "LightlessSync.Services.Mediator.LightlessMediator";
+    private const string PauseMessageType = "LightlessSync.Services.Mediator.PauseMessage";
+    private const string UnpauseMessageType = "LightlessSync.Services.Mediator.UnpauseMessage";
     private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
     private object? _pairs;
@@ -33,6 +36,7 @@ public sealed class LightlessPairs(Action<string> log) : SyncPairs(SpotKind.Ligh
 
     /// <summary>What pauses people because of them.</summary>
     private object? _pausing;
+    private object? _mediator;
 
     /// <summary>From sending a pause to the server until the pair is paused.</summary>
     private static readonly TimeSpan PauseTakes = TimeSpan.FromMinutes(1);
@@ -163,6 +167,18 @@ public sealed class LightlessPairs(Action<string> log) : SyncPairs(SpotKind.Ligh
         return true;
     }
 
+    protected override string DressMethod => "ApplyLastReceivedData";
+
+    protected override bool Send(object user, bool paused)
+    {
+        if (_mediator?.GetType() is not { } type || type.Assembly.GetType(paused ? PauseMessageType : UnpauseMessageType) is not { } message ||
+            type.GetMethod("Publish") is not { } publish)
+            return false;
+
+        publish.MakeGenericMethod(message).Invoke(_mediator, [Activator.CreateInstance(message, user)]);
+        return true;
+    }
+
     protected override SyncedPair Describe(object pair)
     {
         var paused = PluginInsides.Read(pair, "IsPaused") is true;
@@ -223,6 +239,7 @@ public sealed class LightlessPairs(Action<string> log) : SyncPairs(SpotKind.Ligh
         _pairByUid = null;
         _limits = null;
         _pausing = null;
+        _mediator = null;
         _buttons = null;
         _wanted.Clear();
         _entries.Clear();
@@ -246,6 +263,7 @@ public sealed class LightlessPairs(Action<string> log) : SyncPairs(SpotKind.Ligh
 
         _limits ??= assembly.GetType(LimitsType) is { } limitsType ? services.GetService(limitsType) : null;
         _pausing ??= assembly.GetType(PausingType) is { } pausingType ? services.GetService(pausingType) : null;
+        _mediator ??= assembly.GetType(MediatorType) is { } mediatorType ? services.GetService(mediatorType) : null;
         if (_limits == null)
             Problem("Whom Lightless paused because of your limits was not found, so none of its pairs show as auto-paused.");
         FindButtons(services, assembly);

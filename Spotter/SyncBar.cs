@@ -19,6 +19,7 @@ public sealed class SyncBar(SpotterHost host, SpotChanges changes, Func<SpotKind
 {
     private const long FindEveryMs = 2000;
     private const long ReadEveryMs = 250;
+    private const long OthersStayMs = 15000;
 
     /// <summary>What the plugins have in the server info bar while they are not connected: a cross.</summary>
     private const string Cross = "\uE04C";
@@ -29,6 +30,7 @@ public sealed class SyncBar(SpotterHost host, SpotChanges changes, Func<SpotKind
     private readonly List<Item> _items = [];
     private long _nextFind;
     private long _nextRead;
+    private long _othersUntil;
 
     /// <summary>One of the plugins Spotter knows. What it has of the plugin does not keep that from being unloaded.</summary>
     private sealed class Link(SyncPlugin plugin)
@@ -65,6 +67,8 @@ public sealed class SyncBar(SpotterHost host, SpotChanges changes, Func<SpotKind
 
         Look();
         _items.AddRange(_links.Select(Known));
+        if (Others() is { } others)
+            _items.Add(others);
         _items.AddRange(host.Settings.ExtraSyncs.Select(Extra).OfType<Item>());
     }
 
@@ -146,6 +150,24 @@ public sealed class SyncBar(SpotterHost host, SpotChanges changes, Func<SpotKind
                 SyncState.Off => OffColor,
                 _ => SpotDraw.StyleColor(ImGuiCol.Text)
             }, tip, command == null ? null : () => Send(command, SpotKinds.Label(plugin.Kind)), () => Send(plugin.Command, SpotKinds.Label(plugin.Kind)));
+    }
+
+    /// <summary>
+    /// Whoever wears synced files from a plugin that Spotter does not know. There is nothing to connect, so it only counts
+    /// them. Null when there was nobody for a while: gone at once, everything next to it would jump each time.
+    /// </summary>
+    private Item? Others()
+    {
+        var count = around(SpotKind.OtherSync);
+        var now = Environment.TickCount64;
+        if (count > 0)
+            _othersUntil = now + OthersStayMs;
+        if (now >= _othersUntil)
+            return null;
+
+        return new Item("others", "\uE044", "Other", count.ToString(), host.Settings.Color(SpotKind.OtherSync) with { W = 1f },
+            $"{SpotKinds.Label(SpotKind.OtherSync)}\n" + (count == 1 ? "1 person around you" : $"{count} people around you") +
+            "\n\nSpotter does not know which one it is,\nso it cannot be connected or disconnected here.", null, null);
     }
 
     /// <summary>As it is in the server info bar. Null while it is not there.</summary>

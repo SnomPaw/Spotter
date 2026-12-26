@@ -23,6 +23,7 @@ public sealed class PlayerSyncPairs(Action<string> log, Func<IReadOnlySet<string
     ];
 
     private const string ExceptionsType = "MareSynchronos.Services.Configuration.PerformanceConfigurationManager";
+    private const string PauseMessageType = "MareSynchronos.Services.Mediator.PauseMessage";
     private const string UnpauseMessageType = "MareSynchronos.Services.Mediator.UnPauseMessage";
     private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     private const string RowFactoryType = "MareSynchronos.UI.DrawEntityFactory";
@@ -41,6 +42,7 @@ public sealed class PlayerSyncPairs(Action<string> log, Func<IReadOnlySet<string
     private object? _reasons;
     private MethodInfo? _reasonOf;
     private object? _exceptions;
+    private Type? _pauseMessage;
     private Type? _unpauseMessage;
     private object? _rowFactory;
     private MethodInfo? _createRow;
@@ -155,7 +157,7 @@ public sealed class PlayerSyncPairs(Action<string> log, Func<IReadOnlySet<string
             return false;
 
         // The one for who is only filtered.
-        var reapply = pair.Pair.GetType().GetMethod("ReapplyCachedData");
+        var reapply = pair.Pair.GetType().GetMethod(DressMethod);
         if (reason == PauseReason.Filtered && reapply == null || !AddException(user, pair.Uid, reason == PauseReason.Height))
             return false;
 
@@ -163,10 +165,36 @@ public sealed class PlayerSyncPairs(Action<string> log, Func<IReadOnlySet<string
             // The first is to do it even if nothing seems changed; newer versions have more, which can stay as they are.
             reapply!.Invoke(pair.Pair, [true, .. reapply.GetParameters().Skip(1).Select(p => p.DefaultValue)]);
         else
-            _mediator.GetType().GetMethod("Publish")!.MakeGenericMethod(_unpauseMessage)
-                .Invoke(_mediator, [Activator.CreateInstance(_unpauseMessage, user, false)]);
+            Publish(_unpauseMessage, user, false);
         return true;
     }
+
+    protected override string DressMethod => "ReapplyCachedData";
+
+    protected override bool Send(object user, bool paused)
+    {
+        if (_mediator == null || (paused ? _pauseMessage : _unpauseMessage) is not { } message)
+            return false;
+
+        if (!paused)
+        {
+            Publish(message, user, false);
+            return true;
+        }
+
+        // Who, why, for how long, and in newer versions more, which can stay as it is.
+        var make = Array.Find(message.GetConstructors(), c => c.GetParameters() is { Length: >= 3 } p && p[0].ParameterType.IsInstanceOfType(user));
+        if (make?.GetParameters() is not { } wants || !wants[1].ParameterType.IsEnum ||
+            (Nullable.GetUnderlyingType(wants[2].ParameterType) ?? wants[2].ParameterType) is not { IsEnum: true } length ||
+            !Enum.TryParse(wants[1].ParameterType, "Manual", out var reason) || !Enum.TryParse(length, "Indefinitely", out var always))
+            return false;
+
+        Publish(message, [user, reason, always, .. wants.Skip(3).Select(p => p.HasDefaultValue ? p.DefaultValue : null)]);
+        return true;
+    }
+
+    private void Publish(Type message, params object?[] with)
+        => _mediator!.GetType().GetMethod("Publish")!.MakeGenericMethod(message).Invoke(_mediator, [Activator.CreateInstance(message, with)]);
 
     /// <summary>PlayerSync's whitelist: up to 1.15.6.4 lists in its settings, and in newer versions behind one method.</summary>
     private bool AddException(object user, string uid, bool height)
@@ -213,6 +241,7 @@ public sealed class PlayerSyncPairs(Action<string> log, Func<IReadOnlySet<string
         _reasons = null;
         _reasonOf = null;
         _exceptions = null;
+        _pauseMessage = null;
         _unpauseMessage = null;
         _rowFactory = null;
         _createRow = null;
@@ -236,6 +265,7 @@ public sealed class PlayerSyncPairs(Action<string> log, Func<IReadOnlySet<string
 
         _limits = assembly.GetType(LimitsType) is { } limitsType ? services.GetService(limitsType) : null;
         _openMessage = assembly.GetType(OpenMessageType);
+        _pauseMessage = assembly.GetType(PauseMessageType);
         _unpauseMessage = assembly.GetType(UnpauseMessageType);
         _exceptions = assembly.GetType(ExceptionsType) is { } exceptionsType ? services.GetService(exceptionsType) : null;
         _reasons = ReasonsTypes.Select(t => assembly.GetType(t)).FirstOrDefault(t => t != null) is { } reasonsType ? services.GetService(reasonsType) : null;

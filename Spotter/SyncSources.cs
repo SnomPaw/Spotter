@@ -8,7 +8,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.Character;
 namespace Spotter;
 
 /// <summary>Which sync plugin the players around you are paired through.</summary>
-public sealed class SyncSources
+public sealed class SyncSources : IPairSwitch
 {
     private readonly (SpotKind Kind, ICallGateSubscriber<List<nint>> Handled)[] _plugins;
     private readonly ICallGateSubscriber<Dictionary<Guid, string>> _collections;
@@ -17,6 +17,9 @@ public sealed class SyncSources
 
     private readonly Dictionary<nint, SpotKind> _paired = new();
     private readonly Dictionary<nint, SyncedPair> _pairs = new();
+
+    /// <summary>The same for each plugin, also who is paired in another one too.</summary>
+    private readonly Dictionary<(SpotKind Plugin, nint Address), SyncedPair> _each = new();
 
     /// <summary>Everyone each plugin has, also who is paired in another one too.</summary>
     private readonly HashSet<(SpotKind Plugin, nint Address)> _handled = [];
@@ -67,6 +70,7 @@ public sealed class SyncSources
     /// <summary>Asks every sync plugin again. Once per scan, before <see cref="Of"/>.</summary>
     public void Refresh()
     {
+        _each.Clear();
         _paired.Clear();
         _pairs.Clear();
         _handled.Clear();
@@ -85,6 +89,7 @@ public sealed class SyncSources
                 {
                     _paired.TryAdd(address, kind);
                     _pairs.TryAdd(address, pair);
+                    _each[(kind, address)] = pair;
                     if (!pair.Paused)
                         _handled.Add((kind, address));
                 }
@@ -130,6 +135,7 @@ public sealed class SyncSources
     /// <summary>Keeps nothing of the other plugins until the next <see cref="Refresh"/>.</summary>
     public void Forget()
     {
+        _each.Clear();
         _paired.Clear();
         _pairs.Clear();
         _handled.Clear();
@@ -142,8 +148,20 @@ public sealed class SyncSources
     /// <summary>Somebody who was seen in an earlier session, or they could not be recognized while they are paused.</summary>
     public void Remember(SpotKind plugin, string person, string uid) => _seen.TryAdd((plugin, person), uid);
 
+    public bool? IsPaused(SpotKind plugin, string uid) => Array.Find(_insides, i => i.Kind == plugin)?.IsPaused(uid);
+
+    public bool SetPaused(SpotKind plugin, string uid, bool paused) => Array.Find(_insides, i => i.Kind == plugin)?.SetPaused(uid, paused) == true;
+
+    public void Dress(SyncedPair pair) => Array.Find(_insides, i => i.Kind == pair.Plugin)?.Dress(pair);
+
     /// <summary>Paired in this plugin, whatever others they are paired in.</summary>
     public bool Has(SpotKind plugin, nint address) => _handled.Contains((plugin, address));
+
+    /// <summary>What both PlayerSync and Lightless have of them.</summary>
+    /// <param name="me">Your own character: whose mark comes first in the alphabet is the same for both of you.</param>
+    public BothPairs Both(string person, nint address, nint me)
+        => new(person, string.CompareOrdinal(MarkOf(me), MarkOf(address)) < 0, _each.GetValueOrDefault((SpotKind.PlayerSync, address)),
+            _each.GetValueOrDefault((SpotKind.Lightless, address)));
 
     public SpotKind Of(nint address, int objectIndex, ulong id)
     {

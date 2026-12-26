@@ -3,7 +3,7 @@
   <!-- Plugin manifest -->
   <PropertyGroup>
     <Name>Spotter</Name>
-    <Version>1.28.4.0</Version>
+    <Version>1.29.1.0</Version>
     <Author>Snom</Author>
     <Punchline>See who is around you, and who targets you.</Punchline>
     <Description>Lists everyone around you with their sync plugin, points an arrow at whoever you are looking for, and shows who targets you now and who did before.</Description>
