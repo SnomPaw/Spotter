@@ -152,6 +152,10 @@ public sealed class SyncSources : IPairSwitch
 
     public bool SetPaused(SpotKind plugin, string uid, bool paused) => Array.Find(_insides, i => i.Kind == plugin)?.SetPaused(uid, paused) == true;
 
+    public bool StaysHidden(SpotKind plugin, string uid) => Array.Find(_insides, i => i.Kind == plugin)?.StaysHidden(uid) == true;
+
+    public bool? IsOn(SpotKind plugin) => Array.Find(_insides, i => i.Kind == plugin)?.IsOn();
+
     public void Dress(SyncedPair pair) => Array.Find(_insides, i => i.Kind == pair.Plugin)?.Dress(pair);
 
     /// <summary>Paired in this plugin, whatever others they are paired in.</summary>

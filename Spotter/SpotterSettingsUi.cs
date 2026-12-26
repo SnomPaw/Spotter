@@ -228,9 +228,11 @@ public static class SpotterSettingsUi
         if (Tick("Pause people you have twice##spotDoubles", settings.PauseDoubles,
                 "For people around you who are paired with you in both PlayerSync and Lightless Sync:\n" +
                 "Spotter pauses them in one, so their mods are not downloaded and loaded twice.\n" +
-                "They are resumed when the other one does not have them anymore, and when you turn this off.\n\n" +
-                "It is a normal pause, so they see you as offline there too. Whoever you paused yourself stays paused,\n" +
-                "and whoever you resume yourself is left alone.\n\n" +
+                "They are resumed when the other one does not have them anymore, when you pause them there,\n" +
+                "and when you turn this off. So if one is slow, pause somebody in it to get them through the other.\n" +
+                "To hide somebody, pause them in both.\n\n" +
+                "It is a normal pause, so they see you as offline there too. Whoever your limits paused or you blocked\n" +
+                "is not resumed.\n\n" +
                 "Turn this off and wait a moment before you remove Spotter, or they stay paused."))
         {
             settings.PauseDoubles = !settings.PauseDoubles;

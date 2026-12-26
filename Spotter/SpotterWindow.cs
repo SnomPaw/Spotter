@@ -272,6 +272,8 @@ public sealed class SpotterWindow : Window, IDisposable
             _host.Log(SpotCounts.Text(_territory, _players.Values, _list.Entries));
         if (_timer.Take() is { } times)
             _host.Log(times);
+        if (_doubles.Status is { } doubles)
+            _host.Log(doubles);
         _host.Log(_names.Status);
     }
 

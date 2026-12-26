@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Linq;
 using Dalamud.Game.Command;
 using Dalamud.Interface.Windowing;
@@ -114,14 +113,7 @@ public sealed class SpotterPlugin : IDalamudPlugin
         }
 
         _chat.Print($"The log: {file}", "Spotter");
-        try
-        {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{file}\"") { UseShellExecute = true })?.Dispose();
-        }
-        catch (Exception ex)
-        {
-            _log.Add($"The folder of the log could not be opened: {ex.Message}");
-        }
+        ShowInFolder.Show(file, _log.Add);
     }
 
     private SpotterSettings LoadSettings()

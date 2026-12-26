@@ -182,6 +182,41 @@ public abstract class SyncPairs(SpotKind kind, string pluginName, Action<string>
         }
     }
 
+    /// <summary>Your limits paused them, or you blocked them for good.</summary>
+    public bool StaysHidden(string uid)
+    {
+        try
+        {
+            return IsBlocked(uid) || Paused(uid) is { Auto: not null };
+        }
+        catch (Exception ex)
+        {
+            Problem($"Why a {Label} pair is paused could not be read: {PluginInsides.Reason(ex)}");
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// True while the plugin is connected to its server, false when it was turned off there, and null for everything else, like
+    /// a lost connection. Looked up each time, so only for now and then.
+    /// </summary>
+    public bool? IsOn()
+    {
+        try
+        {
+            if (Array.Find(SyncPlugin.All, p => p.Kind == kind) is not { } plugin || PluginInsides.Services(pluginName, out var assembly) is not { } services ||
+                assembly?.GetType(plugin.Connection) is not { } type || services.GetService(type) is not { } connection)
+                return null;
+
+            return SyncPlugin.StateOf(connection, out var word) == SyncState.On ? true : word == "Disconnected" ? false : null;
+        }
+        catch (Exception ex)
+        {
+            Problem($"Whether {Label} is connected could not be read: {PluginInsides.Reason(ex)}");
+            return null;
+        }
+    }
+
     /// <summary>Pauses or resumes a pair like the button in the plugin does. False when that was not possible.</summary>
     public bool SetPaused(string uid, bool paused)
     {
@@ -246,6 +281,9 @@ public abstract class SyncPairs(SpotKind kind, string pluginName, Action<string>
     protected abstract SyncedPair Describe(object pair);
 
     protected abstract float? Draw(SyncedPair pair);
+
+    /// <summary>Also of somebody who is no pair anymore.</summary>
+    protected virtual bool IsBlocked(string uid) => false;
 
     /// <summary>For <see cref="SetPaused"/>: what the plugin's own button sends.</summary>
     protected abstract bool Send(object user, bool paused);

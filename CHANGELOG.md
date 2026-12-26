@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.29.5
+
+- People you have twice: they are also resumed in the other sync plugin when you pause them in the one you keep them in, for example because that one is slow. Resume them there, and they are paused in the other one again. To hide somebody, pause them in both. Whoever your limits paused or you blocked is not resumed.
+- People you have twice: when they are no pair anymore in the sync plugin you keep them in, for example because you turned off ZoneSync, left a syncshell or disconnected the whole plugin, they are resumed in the other one after 5 seconds instead of 30.
+- Somebody you resume yourself in that moment is not left alone for good anymore, but paused again when you have them twice again.
+- `/spotter log` uses the window of the folder that is open already, instead of opening another one each time.
+
 ## 1.29.1
 
 - People you have twice: whoever is paired with you in both PlayerSync and Lightless can be paused in one of them by itself as soon as they come near, so their mods are not downloaded and loaded twice. You pick which one stays, and they are resumed when that one does not have them anymore. Off until you turn it on in the options.

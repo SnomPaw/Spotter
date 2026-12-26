@@ -33,6 +33,12 @@ public interface IPairSwitch
 
     bool SetPaused(SpotKind plugin, string uid, bool paused);
 
+    /// <summary>Your limits paused them, or you blocked them there, so they should not come back through the other plugin.</summary>
+    bool StaysHidden(SpotKind plugin, string uid);
+
+    /// <summary>True while the plugin is connected, false when you turned it off, and null for anything else, like a lost connection.</summary>
+    bool? IsOn(SpotKind plugin);
+
     /// <summary>Puts their mods on them again: the other plugin undoes the whole look of somebody it pauses.</summary>
     void Dress(SyncedPair pair);
 }
@@ -61,6 +67,18 @@ public sealed class DoublePairs(SpotterSettings settings, IPairSwitch plugins, A
     /// <summary>A sync plugin needs a moment after a change of the zone or when it connects again.</summary>
     private static readonly TimeSpan MissingFor = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// When the plugin is connected and says that they are no pair anymore, for example because you left a syncshell or turned
+    /// off ZoneSync, or when you turned off the plugin itself.
+    /// </summary>
+    private static readonly TimeSpan DroppedFor = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Only then the short wait counts: after a change of the zone, ZoneSync has both of you join again, each after a delay
+    /// of 10 seconds or more.
+    /// </summary>
+    private static readonly TimeSpan SettledAfter = TimeSpan.FromMinutes(1);
+
     /// <summary>For the answer of the server.</summary>
     private static readonly TimeSpan AnswerTakes = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan DressAfter = TimeSpan.FromSeconds(3);
@@ -68,6 +86,18 @@ public sealed class DoublePairs(SpotterSettings settings, IPairSwitch plugins, A
 
     private readonly Dictionary<string, DateTime> _both = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTime> _missing = new(StringComparer.Ordinal);
+
+    /// <summary>The same for those who are no pair there anymore.</summary>
+    private readonly Dictionary<string, DateTime> _dropped = new(StringComparer.Ordinal);
+
+    /// <summary>Whom you paused in the plugin that stays, and since when.</summary>
+    private readonly Dictionary<string, DateTime> _byYou = new(StringComparer.Ordinal);
+
+    /// <summary>Since when people are around you.</summary>
+    private readonly Dictionary<string, DateTime> _near = new(StringComparer.Ordinal);
+
+    /// <summary>How many of those who are paused are around you, and how many of them the plugin that stays has.</summary>
+    private (int Near, int Kept) _counts;
 
     /// <summary>Who has nothing on yet from the plugin that stays, and since when.</summary>
     private readonly Dictionary<string, DateTime> _bare = new(StringComparer.Ordinal);
@@ -86,6 +116,11 @@ public sealed class DoublePairs(SpotterSettings settings, IPairSwitch plugins, A
     private readonly HashSet<string> _leaveAlone = new(StringComparer.Ordinal);
     private DateTime _next;
     private (bool On, SpotKind Keep) _choice;
+
+    /// <summary>For the log, or null when there is nothing to say.</summary>
+    public string? Status
+        => !settings.PauseDoubles && settings.DoublePaused.Count == 0 ? null
+            : $"People you have twice: {settings.DoublePaused.Count} paused, {_counts.Near} of them around you, and {SpotKinds.Label(_choice.Keep)} has {_counts.Kept} of those. {_leaveAlone.Count} left alone.";
 
     /// <summary>Where they are paused, or null.</summary>
     public SpotKind? PausedIn(string person)
@@ -120,6 +155,12 @@ public sealed class DoublePairs(SpotterSettings settings, IPairSwitch plugins, A
         var people = new Dictionary<string, BothPairs>(StringComparer.Ordinal);
         foreach (var person in around)
             people[person.Person] = person;
+        foreach (var gone in _near.Keys.Where(p => !people.ContainsKey(p)).ToList())
+            _near.Remove(gone);
+        foreach (var person in people.Keys)
+            _near.TryAdd(person, now);
+        var paused = settings.DoublePaused.Values.Where(h => people.ContainsKey(h.Person)).ToList();
+        _counts = (paused.Count, paused.Count(h => people[h.Person].In(keep) != null));
         Dress(people, keep, now);
         var sent = LookAtPaused(people, keep, now);
         if (settings.PauseDoubles)
@@ -161,10 +202,16 @@ public sealed class DoublePairs(SpotterSettings settings, IPairSwitch plugins, A
                 // Not because of us, so it was you, or the server did not take the pause.
                 if (!last.Pause && last.When != default)
                     log($"Somebody goes on in {SpotKinds.Label(held.Plugin)} again.");
+                else if (_missing.ContainsKey(held.Person) || _byYou.ContainsKey(held.Person))
+                    // You were quicker. If they are there twice again later, that is as new as the first time.
+                    log($"Somebody goes on in {SpotKinds.Label(held.Plugin)} again: you resumed them yourself, while {SpotKinds.Label(keep)} does not sync them.");
                 else if (_leaveAlone.Add(held.Person))
                     log($"Somebody Spotter paused in {SpotKinds.Label(held.Plugin)} is not paused there, so they are left alone.");
+                // To and fro as often as you like: only what goes wrong by itself has a limit.
+                if (_byYou.ContainsKey(held.Person))
+                    _pauses.Remove(held.Person);
                 _asked.Remove(key);
-                _missing.Remove(held.Person);
+                Found(held.Person);
                 _bare.Remove(held.Person);
                 save();
                 continue;
@@ -181,8 +228,20 @@ public sealed class DoublePairs(SpotterSettings settings, IPairSwitch plugins, A
                 continue;
 
             _asked[key] = (now, false);
-            if (plugins.SetPaused(held.Plugin, held.Uid, false))
-                sent++;
+            if (!plugins.SetPaused(held.Plugin, held.Uid, false))
+                continue;
+
+            sent++;
+            var off = plugins.IsOn(keep) == false;
+            // That was you too, so it does not count as something that goes wrong.
+            if (off)
+                _pauses.Remove(held.Person);
+            if (_byYou.ContainsKey(held.Person))
+                log($"You paused somebody in {SpotKinds.Label(keep)}, so they are resumed in {SpotKinds.Label(held.Plugin)}.");
+            else if (off)
+                log($"{SpotKinds.Label(keep)} is turned off, so somebody is resumed in {SpotKinds.Label(held.Plugin)}.");
+            else if (_missing.TryGetValue(held.Person, out var missing))
+                log($"{SpotKinds.Label(keep)} has not had somebody for {(now - missing).TotalSeconds:0} s who is paused in {SpotKinds.Label(held.Plugin)}, so they are resumed there.");
         }
 
         return sent;
@@ -193,21 +252,50 @@ public sealed class DoublePairs(SpotterSettings settings, IPairSwitch plugins, A
         if (!settings.PauseDoubles || held.Plugin == keep)
             return true;
 
-        // Nothing is known about somebody who is not here. If you paused them in the other plugin too, or it did that
-        // because of your limits, you do not want to see their mods.
-        if (!people.TryGetValue(held.Person, out var here) || here.In(keep) is { } pair && (!pair.HeldBack || pair.Auto != null) ||
-            plugins.IsPaused(keep, held.KeptUid) == true)
+        // Nothing is known about somebody who is not here.
+        var paused = plugins.IsPaused(keep, held.KeptUid);
+        if (!people.TryGetValue(held.Person, out var here) || plugins.StaysHidden(keep, held.KeptUid))
+        {
+            Found(held.Person);
+            _bare.Remove(held.Person);
+            return false;
+        }
+
+        // You want to try the other one, for example because this one is slow. Not at once, since the plugins say a moment
+        // later why somebody is paused.
+        if (paused == true)
         {
             _missing.Remove(held.Person);
+            _dropped.Remove(held.Person);
+            _bare.Remove(held.Person);
+            _byYou.TryAdd(held.Person, now);
+            return now - _byYou[held.Person] >= DroppedFor;
+        }
+
+        _byYou.Remove(held.Person);
+        if (here.In(keep) is { } pair && (!pair.HeldBack || pair.Auto != null))
+        {
+            Found(held.Person);
             return HasNothingOn(held.Person, here.In(keep), keep, now);
         }
 
         _bare.Remove(held.Person);
-        if (_missing.TryGetValue(held.Person, out var since))
-            return now - since >= MissingFor;
+        _missing.TryAdd(held.Person, now);
+        // Not there because it lost its connection is something else than not a pair anymore.
+        if (paused != null || plugins.IsOn(keep) == null)
+            _dropped.Remove(held.Person);
+        else
+            _dropped.TryAdd(held.Person, now);
+        return now - _missing[held.Person] >= MissingFor ||
+               _dropped.TryGetValue(held.Person, out var since) && now - since >= DroppedFor &&
+               _near.TryGetValue(held.Person, out var near) && since - near >= SettledAfter;
+    }
 
-        _missing[held.Person] = now;
-        return false;
+    private void Found(string person)
+    {
+        _missing.Remove(person);
+        _dropped.Remove(person);
+        _byYou.Remove(person);
     }
 
     /// <summary>

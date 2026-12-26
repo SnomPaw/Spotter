@@ -141,9 +141,14 @@ public sealed class PlayerSyncPairs(Action<string> log, Func<IReadOnlySet<string
         }
     }
 
+    /// <summary>PlayerSync keeps that also when the pair is gone: its "Block Pairing" pauses them and then removes the pair.</summary>
+    protected override bool IsBlocked(string uid) => ReasonText(uid) == "Permanent";
+
+    private string? ReasonText(string uid) => _reasons == null ? null : _reasonOf?.Invoke(_reasons, [uid])?.ToString();
+
     /// <summary>Null when it was not PlayerSync that paused them.</summary>
     private PauseReason? ReasonOf(string uid)
-        => (_reasons == null ? null : _reasonOf?.Invoke(_reasons, [uid])?.ToString()) switch
+        => ReasonText(uid) switch
         {
             "ThresholdVram" => PauseReason.Vram,
             "ThresholdTriangles" => PauseReason.Triangles,
