@@ -38,21 +38,37 @@ public sealed class ChatWatch : IDisposable
 
     private readonly IChatGui _chat;
     private readonly IObjectTable _objects;
+    private readonly IFramework _framework;
     private readonly SpotterSettings _settings;
     private readonly Action<string> _log;
+    private readonly PingQueue _pings = new();
     private string _lastFailure = string.Empty;
 
-    public ChatWatch(IChatGui chat, IObjectTable objects, SpotterSettings settings, Action<string> log)
+    public ChatWatch(IChatGui chat, IObjectTable objects, IFramework framework, SpotterSettings settings, Action<string> log)
     {
         _chat = chat;
         _objects = objects;
+        _framework = framework;
         _settings = settings;
         _log = log;
         // This one comes after all plugins could hide a message, and is made for changing how it looks.
         _chat.CheckMessageHandled += OnMessage;
+        _framework.Update += PlayPings;
     }
 
-    public void Dispose() => _chat.CheckMessageHandled -= OnMessage;
+    public void Dispose()
+    {
+        _chat.CheckMessageHandled -= OnMessage;
+        _framework.Update -= PlayPings;
+    }
+
+    private void PlayPings(IFramework framework)
+    {
+        if (_settings.DisableEasterEggs)
+            _pings.Clear();
+        else if (_pings.Due(Environment.TickCount64) is { } sound)
+            GameSounds.Play(sound);
+    }
 
     private void OnMessage(IHandleableChatMessage message)
     {
@@ -69,6 +85,12 @@ public sealed class ChatWatch : IDisposable
             message.Message = new SeString(payloads);
             if (IsOwn(message) || found.Find(w => w.Sound > 0) is not { } loud)
                 return;
+
+            if (EasterEggs.PingsEveryTime(_settings, _objects[0]?.Name.TextValue))
+            {
+                _log($"Chat words were said ({message.LogKind}): {_pings.Add(found.Where(w => w.Sound > 0).Select(w => w.Sound))} sounds.");
+                return;
+            }
 
             GameSounds.Play(loud.Sound);
             _log($"A chat word was said ({message.LogKind}): sound {loud.Sound}.");

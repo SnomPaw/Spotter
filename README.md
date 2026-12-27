@@ -17,11 +17,12 @@ A Dalamud plugin for Final Fantasy XIV.
 - **For PlayerSync and Lightless pairs**: the plugin's own buttons (menu, pause, permissions), how heavy their mods are, and a warning when they are over the warning thresholds you set there. For PlayerSync also their profile.
 - **Auto-paused people**: who around you PlayerSync or Lightless paused because of your limits, how heavy they are, and one click to whitelist and resume them.
 - **People you have twice**: whoever is paired with you in both PlayerSync and Lightless can be paused in one of them by itself as soon as they come near, so their mods are not downloaded and loaded twice. You pick which one stays, and they are resumed when that one does not have them anymore or you pause them there. Off until you turn it on in the options.
-- **Player search**: names you look for, from one world or any. You hear a sound when one of them comes near, and their name gets a color you pick. A button asks the game's own player search whether they are online on your world, also for a name that is not in the list. Folders keep names together (right-click one to search, rename, move or delete it), and whoever is near you is at the top of theirs.
+- **Player search**: names you look for, from one world or any. You hear a sound when one of them comes near, and their name gets a color you pick. A button asks the game's own player search whether they are online on your world, also for a name that is not in the list. Folders keep names together (right-click one to search, rename, move or delete it), and whoever is near you is at the top of theirs. Hover over a name to see when and where they were near you last. Only the last time, never saved, and gone when you log out.
 - **Chat words**: words you pick, like your name, are colored in the chat, and you hear a sound when somebody else says one. Each has its own color and sound, and you pick the channels.
 - **Mute sounds from beyond your sync plugins**: the speaker in the list also shows whom you hear through a supported plugin that is not a sync plugin, and a click on it mutes them there.
 - **Colored names in the game**: the names above your pairs can have the color of their sync plugin, one checkbox for each.
 - **An eye in the server info bar**, or another symbol you pick, that opens Spotter; a right-click opens who targeted you.
+- **Easter eggs**: small, harmless surprises for certain characters. "Disable easter eggs" at the bottom of the options turns them off.
 
 ## Commands
 

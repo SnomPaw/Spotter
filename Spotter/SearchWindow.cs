@@ -16,11 +16,12 @@ namespace Spotter;
 /// <summary>What the window needs from Spotter.</summary>
 /// <param name="Refresh">Reads who is around again when it is time to.</param>
 /// <param name="Here">Who of the names is around you right now.</param>
+/// <param name="LastSeen">When and where one of the names was near you last, or null.</param>
 /// <param name="Checks">Asks the game who is online.</param>
 /// <param name="Changed">Called after a name was added, changed or removed.</param>
 /// <param name="Closed">Called after the window was closed.</param>
 public sealed record SearchWindowSource(SpotPointer Pointer, Action Refresh, Func<IReadOnlyDictionary<WatchedPlayer, SpotEntry>> Here,
-    PlayerChecks Checks, Action Changed, Action Closed);
+    Func<WatchedPlayer, string?> LastSeen, PlayerChecks Checks, Action Changed, Action Closed);
 
 /// <summary>
 /// The names you look for: Spotter plays a sound and colors their name when one of them comes near, and can ask the game
@@ -708,7 +709,9 @@ public sealed class SearchWindow : Window
         }
         else if (hovered)
         {
-            ImGui.SetTooltip($"{watched.Name}\n{(_source.Checks.Answer(watched) is { State: CheckState.Found } answer ? Told(answer) : state)}\n{HowToChange}");
+            // Both, since a search does not say anything about when they were near you.
+            var seen = _source.LastSeen(watched) is { } last ? $"{last}\n" : string.Empty;
+            ImGui.SetTooltip($"{watched.Name}\n{(_source.Checks.Answer(watched) is { State: CheckState.Found } answer ? Told(answer) : state)}\n{seen}{HowToChange}");
         }
 
         if (!_moved && person != null)

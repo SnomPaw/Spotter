@@ -92,6 +92,8 @@ public sealed class SpotterWindow : Window, IDisposable
     private readonly SpotChanges _changes;
     private readonly SlappyPairs _slappy;
     private readonly DoublePairs _doubles;
+    private readonly GameSearch _gameSearch;
+    private readonly LastSeen _lastSeen = new();
     private readonly SyncBar _syncBar;
 
     /// <summary>How many pairs of each sync plugin are around. Who is paired in two counts for both.</summary>
@@ -183,8 +185,9 @@ public sealed class SpotterWindow : Window, IDisposable
 
         Targets = new TargetWindow(host, new TargetWindowSource(_pointer, ScanWhenDue, History, ClearHistory, LetGoWhenClosed));
         Paused = new PausedWindow(host, new PausedWindowSource(_pointer, ScanWhenDue, () => _paused, Resume, LetGoWhenClosed));
-        _checks = new PlayerChecks(new GameSearch(host.Data, host.Gui, host.Log), host.Log);
-        Search = new SearchWindow(host, new SearchWindowSource(_pointer, ScanWhenDue, () => _watched, _checks, () =>
+        _gameSearch = new GameSearch(host.Data, host.Gui, host.Log);
+        _checks = new PlayerChecks(_gameSearch, host.Log);
+        Search = new SearchWindow(host, new SearchWindowSource(_pointer, ScanWhenDue, () => _watched, w => _lastSeen.Text(w, WorldNow(), DateTime.UtcNow), _checks, () =>
         {
             _alreadyHere = true;
             _nextScan = _nextLook = 0;
@@ -366,6 +369,7 @@ public sealed class SpotterWindow : Window, IDisposable
         _targeting.Update([], DateTime.Now);
         _names.Seen([]);
         _checks.Forget();
+        _lastSeen.Forget();
         _playerSync.Sounds.Clear();
         _lightless.Sounds.Clear();
         _slappy.ForgetSounds();
@@ -461,7 +465,7 @@ public sealed class SpotterWindow : Window, IDisposable
             _inGame = true;
             RememberWindows();
             LookAround(now);
-            _checks.Update(now, DateTime.Now, _host.Objects[0] is IPlayerCharacter me ? me.CurrentWorld.ValueNullable?.Name.ExtractText() ?? string.Empty : string.Empty);
+            _checks.Update(now, DateTime.Now, WorldNow());
             var targeting = WhoTargetsMe();
             var time = DateTime.Now;
             _targeting.Update(targeting, time);
@@ -518,7 +522,10 @@ public sealed class SpotterWindow : Window, IDisposable
         if (_host.Client.IsPvP)
             return;
 
-        var arrived = _arrivals.Due(players.Where(p => p.Watched).ToList(), DateTime.UtcNow) && !_alreadyHere;
+        var watched = players.Where(p => p.Watched).ToList();
+        uint zone = _host.Client.TerritoryType;
+        _lastSeen.See(watched, _host.Settings.Watched, zone, () => _gameSearch.MapName(zone), WorldNow(), DateTime.UtcNow);
+        var arrived = _arrivals.Due(watched, DateTime.UtcNow) && !_alreadyHere;
         _alreadyHere = false;
         if (!arrived)
             return;
@@ -603,6 +610,10 @@ public sealed class SpotterWindow : Window, IDisposable
             WorldName(player), kind, distance, Friend: (player.StatusFlags & StatusFlags.Friend) != 0,
             Party: (player.StatusFlags & (StatusFlags.PartyMember | StatusFlags.AllianceMember)) != 0);
     }
+
+    /// <summary>The world you are on, which is not always your own.</summary>
+    private string WorldNow()
+        => _host.Objects[0] is IPlayerCharacter me ? me.CurrentWorld.ValueNullable?.Name.ExtractText() ?? string.Empty : string.Empty;
 
     private static string WorldName(IPlayerCharacter player)
     {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.31.0
+
+- Easter eggs: small, harmless surprises for certain characters. "Disable easter eggs" at the bottom of the options turns them off.
+- Player search: hover over a name to see when and where they were near you last. Only the last time, never saved, and gone when you log out.
+
 ## 1.29.6
 
 - People you have twice: when they turn off the sync plugin you keep them in, they are resumed in the other one after 8 seconds instead of 30. This matters most when both of you use this option, since only one of you has the pause.

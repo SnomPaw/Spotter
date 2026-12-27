@@ -63,6 +63,14 @@ public static class SpotterSettingsUi
         if (ImGui.CollapsingHeader("Colors###spotColors"))
             DrawColors(settings, save);
 
+        ImGui.Separator();
+        if (Tick("Disable easter eggs##spotEasterEggs", settings.DisableEasterEggs,
+                "Spotter has small, harmless surprises for certain characters. Most people never see one.\nWith this there are none at all."))
+        {
+            settings.DisableEasterEggs = !settings.DisableEasterEggs;
+            save();
+        }
+
         SaveWhenDone(save);
     }
 

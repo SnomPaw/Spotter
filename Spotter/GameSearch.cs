@@ -86,7 +86,8 @@ public sealed unsafe class GameSearch(IDataManager data, IGameGui gui, Action<st
             ((AtkUnitBase*)window.Address)->Close(true);
     }
 
-    private string MapName(uint id)
+    /// <summary>What the game calls a zone, or empty.</summary>
+    public string MapName(uint id)
     {
         if (!_maps.TryGetValue(id, out var name))
             _maps[id] = name = id != 0 && data.GetExcelSheet<TerritoryType>().TryGetRow(id, out var zone)

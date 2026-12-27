@@ -60,7 +60,7 @@ public sealed class SpotterPlugin : IDalamudPlugin
         _windows.AddWindow(_spotter.Search);
         _windows.AddWindow(_spotter.Words);
         _windows.AddWindow(_spotter.Dot);
-        _words = new ChatWatch(chat, objects, settings, _log.Add);
+        _words = new ChatWatch(chat, objects, framework, settings, _log.Add);
         _bubbles = new ChatBubbles(interop, settings, _log.Add);
 
         commands.AddHandler(CommandName, new CommandInfo(OnCommand)

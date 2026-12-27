@@ -47,5 +47,7 @@
     <Compile Include="../Spotter/ModdedSound.cs" />
     <Compile Include="../Spotter/SlappyPairs.cs" />
     <Compile Include="../Spotter/DoublePairs.cs" />
+    <Compile Include="../Spotter/LastSeen.cs" />
+    <Compile Include="../Spotter/EasterEggs.cs" />
   </ItemGroup>
 </Project>
