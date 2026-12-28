@@ -33,6 +33,9 @@ public static class EasterEggs
     }
 }
 
+/// <summary>A sound that is to be played, and how loud.</summary>
+public readonly record struct Ping(int Sound, float Volume = 1f);
+
 /// <summary>Sounds one after the other, since the same one several times at once is only one to hear.</summary>
 public sealed class PingQueue
 {
@@ -41,11 +44,13 @@ public sealed class PingQueue
     /// <summary>A message has room for more than a hundred short words, and nobody should hear that for a minute.</summary>
     public const int Most = 20;
 
-    private readonly Queue<int> _waiting = new();
+    private readonly Queue<Ping> _waiting = new();
     private long _next;
 
+    public bool Empty => _waiting.Count == 0;
+
     /// <summary>Gives how many of them will be heard.</summary>
-    public int Add(IEnumerable<int> sounds)
+    public int Add(IEnumerable<Ping> sounds)
     {
         var added = sounds.Take(Most - _waiting.Count).ToList();
         foreach (var sound in added)
@@ -54,7 +59,7 @@ public sealed class PingQueue
     }
 
     /// <summary>The sound to play now, or null.</summary>
-    public int? Due(long now)
+    public Ping? Due(long now)
     {
         if (_waiting.Count == 0 || now < _next)
             return null;

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.33.1
+
+- **Your own sounds**: pick an mp3, cut out the part you like (up to 30 seconds, with a preview), and it is in every menu where a sound can be picked. They follow the Master and System Sounds volume of the game. `/spotter sounds` has all of them.
+- Chat words: "Custom..." in the menu of a word's sound makes one from a file, and a right-click on the word changes how loud it is.
+- Chat words: the channels have a button with their name, and everything else is under "Options". New in there: "Ping on my own messages" and "Ping for every match", for a word that is in one message more than once.
+- Player search: right-click a name or a folder to give it a sound of its own. "Silence folder" keeps everybody in it quiet until you turn it off again.
+- Player search: Ctrl-click selects more than one name, and a right-click then gives all of them a sound, moves them to a folder or deletes them.
+- Player search: a right-click on somebody near you opens the menu now, which has everything a click can do. Shift-right-click still does what the options say.
+- Player search: names in a folder can be dragged to the last place of the one above. They always ended up one too high.
+- Player search: when somebody was near you last is in their line now, and not only in the tooltip. It stays there when a search does not find them.
+- Clicks: "Open adventurer plate" can be picked for a click on somebody.
+- Fixed: the newest version of a supported plugin that is not a sync plugin had no speaker in the list anymore.
+
 ## 1.31.0
 
 - Easter eggs: small, harmless surprises for certain characters. "Disable easter eggs" at the bottom of the options turns them off.

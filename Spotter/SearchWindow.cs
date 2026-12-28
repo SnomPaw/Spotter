@@ -16,12 +16,12 @@ namespace Spotter;
 /// <summary>What the window needs from Spotter.</summary>
 /// <param name="Refresh">Reads who is around again when it is time to.</param>
 /// <param name="Here">Who of the names is around you right now.</param>
-/// <param name="LastSeen">When and where one of the names was near you last, or null.</param>
+/// <param name="LastSeen">When and where one of the names was near you last, or null. With true in few words.</param>
 /// <param name="Checks">Asks the game who is online.</param>
 /// <param name="Changed">Called after a name was added, changed or removed.</param>
 /// <param name="Closed">Called after the window was closed.</param>
 public sealed record SearchWindowSource(SpotPointer Pointer, Action Refresh, Func<IReadOnlyDictionary<WatchedPlayer, SpotEntry>> Here,
-    Func<WatchedPlayer, string?> LastSeen, PlayerChecks Checks, Action Changed, Action Closed);
+    Func<WatchedPlayer, bool, string?> LastSeen, PlayerChecks Checks, Action Changed, Action Closed);
 
 /// <summary>
 /// The names you look for: Spotter plays a sound and colors their name when one of them comes near, and can ask the game
@@ -31,7 +31,7 @@ public sealed class SearchWindow : Window
 {
     private const string AnyWorld = "Any world";
     private const string BadName = "Type a first and a last name.\nEach has 2 to 15 letters.";
-    private const string HowToChange = "\nDrag to move it, also into a folder";
+    private const string HowToChange = "\nRight-click for more, like its sound\nCtrl-click to select more than one\nDrag to move it, also into a folder";
 
     /// <summary>At the edge of the list, in lines per second.</summary>
     private const float ScrollSpeed = 8f;
@@ -46,10 +46,13 @@ public sealed class SearchWindow : Window
     private static readonly string NewFolderIcon = FontAwesomeIcon.FolderPlus.ToIconString();
     private static readonly string OpenFolderIcon = FontAwesomeIcon.FolderOpen.ToIconString();
     private static readonly string ClosedFolderIcon = FontAwesomeIcon.Folder.ToIconString();
+    private static readonly string SilentIcon = FontAwesomeIcon.VolumeMute.ToIconString();
+    private static readonly string SoundIcon = FontAwesomeIcon.Music.ToIconString();
 
     private readonly SpotterHost _host;
     private readonly SearchWindowSource _source;
     private readonly SpotLook _look;
+    private readonly SoundWindow _sounds;
 
     private string _name = string.Empty;
     private string _world = string.Empty;
@@ -63,6 +66,12 @@ public sealed class SearchWindow : Window
     /// <summary>Where the lines are in this frame, for dragging a name over them.</summary>
     private readonly List<(SearchLine Line, float Top, float Bottom)> _places = [];
     private WatchedPlayer? _held;
+
+    /// <summary>The names that were picked with Ctrl, for the menu of a right-click.</summary>
+    private readonly HashSet<WatchedPlayer> _selected = [];
+
+    /// <summary>Those that are to be removed once all lines are drawn.</summary>
+    private readonly List<WatchedPlayer> _removed = [];
 
     /// <summary>The closed folder that takes the name that is held, once that is let go.</summary>
     private (WatchedPlayer Player, WatchedFolder Folder)? _dropIn;
@@ -89,11 +98,12 @@ public sealed class SearchWindow : Window
 
     public WindowFinder Finder { get; }
 
-    public SearchWindow(SpotterHost host, SearchWindowSource source) : base("Player search###SpotterSearch")
+    public SearchWindow(SpotterHost host, SoundWindow sounds, SearchWindowSource source) : base("Player search###SpotterSearch")
     {
         _host = host;
         _look = new SpotLook(host.Settings);
         _source = source;
+        _sounds = sounds;
         Finder = new WindowFinder(this, "Player search", host.Login, host.Log);
         Size = new Vector2(390, 300);
         SizeCondition = ImGuiCond.FirstUseEver;
@@ -128,6 +138,7 @@ public sealed class SearchWindow : Window
         _held = null;
         _dropIn = null;
         _newFolder = null;
+        _selected.Clear();
         EndDrag();
         _near.Forget();
         _source.Closed();
@@ -216,6 +227,8 @@ public sealed class SearchWindow : Window
         return $"Online{(where.Length > 0 ? $": {where}" : string.Empty)} ({answer.When:HH:mm})";
     }
 
+    private static string NotFound(CheckAnswer answer) => $"Not found ({answer.When:HH:mm})";
+
     /// <summary>What is known about somebody, in the second line.</summary>
     private (string Text, Vector4 Color) State(WatchedPlayer watched, SpotEntry? person)
     {
@@ -228,14 +241,15 @@ public sealed class SearchWindow : Window
         if (person != null)
             return ($"Near you, {person.Distance:0} yalms away", OnlineColor);
         if (checks.Answer(watched) is not { } answer)
-            return ("Not near you", grey);
+            return (_source.LastSeen(watched, true) ?? "Not near you", grey);
 
         return answer.State switch
         {
             // The map alone, since the color says already that they are online.
             CheckState.Found when _host.Settings.WatchedMaps && answer.Where(true) is { Length: > 0 } where => (where, OnlineColor),
             CheckState.Found => ($"Online ({answer.When:HH:mm})", OnlineColor),
-            CheckState.NotFound => ($"Not found ({answer.When:HH:mm})", grey),
+            // That they are not online says less than where they were, but without it the search would seem to do nothing.
+            CheckState.NotFound => (_source.LastSeen(watched, true) is { } last ? $"Not found. {last}" : NotFound(answer), grey),
             CheckState.TooMany => ("Too many results, check again", SpotDraw.Warning),
             _ => ("The game gave no answer", SpotDraw.Warning)
         };
@@ -386,7 +400,8 @@ public sealed class SearchWindow : Window
         // The one below the last, while there is no other place to drag somebody out of a folder.
         var wayOut = _held is { Folder: not 0 } && _moving && !watched.Exists(w => w.Folder == 0);
         var held = _held == null ? -1 : lines.FindIndex(l => l.Player == _held);
-        WatchedPlayer? removed = null;
+        // Nobody may be removed whom you do not see.
+        _selected.RemoveWhere(w => !lines.Exists(l => l.Player == w));
         WatchedFolder? removedFolder = null;
         _places.Clear();
         _held = null;
@@ -399,7 +414,7 @@ public sealed class SearchWindow : Window
             else if (lines[i].Folder is { } folder)
                 removedFolder = DrawFolder(folder) ? folder : removedFolder;
             else if (lines[i].Player is { } player && DrawName(player, here.GetValueOrDefault(player)))
-                removed = player;
+                _removed.Add(player);
         }, _newFolder != null ? 0 : held);
         MoveHeld(shown, folders, lines);
 
@@ -409,10 +424,17 @@ public sealed class SearchWindow : Window
             _host.Save();
         }
 
-        if (removed == null || !watched.Remove(removed))
+        if (_removed.Count == 0)
             return;
 
-        _source.Checks.Drop(removed);
+        foreach (var removed in _removed)
+        {
+            watched.Remove(removed);
+            _selected.Remove(removed);
+            _source.Checks.Drop(removed);
+        }
+
+        _removed.Clear();
         Changed();
     }
 
@@ -490,7 +512,7 @@ public sealed class SearchWindow : Window
         if (over == null && (end < 0 || mouse < _places[end].Bottom))
             return;
 
-        _moved |= SearchFolders.Drag(shown, folders, held, over);
+        _moved |= SearchFolders.Drag(shown, folders, held, over, place >= 0 && mouse < (_places[place].Top + _places[place].Bottom) / 2f);
     }
 
     /// <summary>Whoever is let go here is in no folder anymore.</summary>
@@ -558,13 +580,13 @@ public sealed class SearchWindow : Window
         SpotDraw.Icon(min, new Vector2(iconRoom, height), text, icon);
 
         var at = min + new Vector2(iconRoom + spacing / 2f, 2f * ImGuiHelpers.GlobalScale);
-        var room = width - iconRoom - spacing / 2f;
+        var room = width - iconRoom - spacing / 2f - DrawSoundMark(min, size, folder.Silent, folder.Sound);
         SpotDraw.EdgedText(at, text, SpotDraw.Fit(folder.Name, room));
         var count = names.Count == 0 ? "Empty: drag names in here" : $"{names.Count} {(names.Count == 1 ? "name" : "names")}{(near > 0 ? $", {near} near you" : string.Empty)}";
         SpotDraw.EdgedText(at + new Vector2(0f, ImGui.GetTextLineHeight()), near > 0 ? OnlineColor : SpotDraw.StyleColor(ImGuiCol.TextDisabled), SpotDraw.Fit(count, room));
         ImGui.PopClipRect();
         if (hovered)
-            ImGui.SetTooltip($"Click to {(folder.Closed ? "open" : "close")} it\nRight-click for more");
+            ImGui.SetTooltip($"{(folder.Silent ? "Silenced: nobody in it makes a sound\n" : folder.Sound is { } own ? $"Sound: {OwnSounds.Label(_host.Settings, own)}\n" : string.Empty)}Click to {(folder.Closed ? "open" : "close")} it\nRight-click for more, like its sound");
 
         ImGui.SameLine(left + width, spacing);
         ImGui.SetCursorPosY(down);
@@ -606,6 +628,24 @@ public sealed class SearchWindow : Window
         }
 
         Tip("Asks the game about everyone in this folder, once, one after the other.\nWhoever is near you is skipped: they are online for sure.");
+        ImGui.Separator();
+        using (var sound = ImRaii.Menu("Sound"))
+        {
+            if (sound)
+                SoundMenu.Draw(_sounds, folder.Sound, "Like everybody", $"the folder \"{folder.Name}\"", to =>
+                {
+                    folder.Sound = to;
+                    _host.Save();
+                });
+        }
+
+        if (ImGui.Selectable(folder.Silent ? "Unsilence folder" : "Silence folder"))
+        {
+            folder.Silent = !folder.Silent;
+            _host.Save();
+        }
+
+        Tip("No sound for anybody in it, until you turn this off again.\nTheir names still have their color.");
         ImGui.Separator();
         var picked = ImGui.Selectable("Rename folder") ? FolderPick.Rename : FolderPick.Nothing;
         DrawShift(folder, "Move up", -1);
@@ -682,6 +722,14 @@ public sealed class SearchWindow : Window
         var rightClicked = ImGui.IsItemClicked(ImGuiMouseButton.Right);
         var color = person != null ? _host.Settings.WatchedColor : SpotDraw.StyleColor(ImGuiCol.TextDisabled);
         var locked = person != null && _source.Pointer.IsLocked(person);
+        var selected = _selected.Contains(watched);
+        if (selected)
+        {
+            var mark = SpotDraw.StyleColor(ImGuiCol.Text);
+            ImGui.GetWindowDrawList().AddRectFilled(min, min + new Vector2(width, height), ImGui.GetColorU32(mark with { W = 0.16f }), ImGui.GetStyle().FrameRounding);
+            ImGui.GetWindowDrawList().AddRect(min, min + new Vector2(width, height), ImGui.GetColorU32(mark with { W = 0.5f }), ImGui.GetStyle().FrameRounding);
+        }
+
         if (_held == watched && _moved || person != null && hovered)
             ImGui.GetWindowDrawList().AddRectFilled(min, min + new Vector2(width, height), ImGui.GetColorU32(color with { W = 0.18f }), ImGui.GetStyle().FrameRounding);
 
@@ -698,24 +746,50 @@ public sealed class SearchWindow : Window
 
         var text = min + new Vector2(eye + spacing / 2f, 2f * ImGuiHelpers.GlobalScale);
         var (state, stateColor) = State(watched, person);
-        SpotDraw.EdgedText(text, person != null ? color : SpotDraw.StyleColor(ImGuiCol.Text), watched.Name);
-        SpotDraw.EdgedText(text + new Vector2(0f, ImGui.GetTextLineHeight()), stateColor, SpotDraw.Fit(state, width - eye - spacing / 2f));
+        var markRoom = DrawSoundMark(min, new Vector2(width, height), watched.Sound == 0, watched.Sound);
+        SpotDraw.EdgedText(text, person != null ? color : SpotDraw.StyleColor(ImGuiCol.Text), SpotDraw.Fit(watched.Name, width - eye - spacing / 2f - markRoom));
+        SpotDraw.EdgedText(text + new Vector2(0f, ImGui.GetTextLineHeight()), stateColor, SpotDraw.Fit(state, width - eye - spacing / 2f - markRoom));
         ImGui.PopClipRect();
 
         if (hovered && person != null)
         {
             _source.Pointer.Hover(person.Id);
-            ImGui.SetTooltip($"{person.Label}\nHere, {person.Distance:0} yalms away\n\n{SpotClicks.Help(_host.Settings, locked)}".TrimEnd() + HowToChange);
+            ImGui.SetTooltip($"{person.Label}\nHere, {person.Distance:0} yalms away{SoundLine(watched)}\n\n{SpotClicks.Help(_host.Settings, locked, menu: true)}".TrimEnd() + HowToChange);
         }
         else if (hovered)
         {
             // Both, since a search does not say anything about when they were near you.
-            var seen = _source.LastSeen(watched) is { } last ? $"{last}\n" : string.Empty;
-            ImGui.SetTooltip($"{watched.Name}\n{(_source.Checks.Answer(watched) is { State: CheckState.Found } answer ? Told(answer) : state)}\n{seen}{HowToChange}");
+            var seen = _source.LastSeen(watched, false) is { } last ? $"\n{last}" : string.Empty;
+            var told = _source.Checks.Answer(watched) is { } answer
+                ? answer.State switch { CheckState.Found => Told(answer), CheckState.NotFound => NotFound(answer), _ => state }
+                : "Not near you";
+            ImGui.SetTooltip($"{watched.Name}\n{told}{seen}{SoundLine(watched)}\n{HowToChange}");
         }
 
-        if (!_moved && person != null)
-            PersonClick.Do(_host, _source.Pointer, person.Id, pressed, rightClicked);
+        var shift = ImGui.GetIO().KeyShift;
+        if (rightClicked && !(shift && person != null && _host.Settings.ShiftRightClick != SpotAction.Nothing))
+        {
+            // On one that is not selected it is about that one alone.
+            if (!selected)
+                _selected.Clear();
+            ImGui.OpenPopup("nameMenu");
+            rightClicked = false;
+        }
+
+        if (pressed && !_moved && ImGui.GetIO().KeyCtrl)
+        {
+            if (!_selected.Remove(watched))
+                _selected.Add(watched);
+        }
+        else if (!_moved)
+        {
+            if (pressed)
+                _selected.Clear();
+            if (person != null)
+                PersonClick.Do(_host, _source.Pointer, person.Id, pressed, rightClicked);
+        }
+
+        DrawNameMenu(watched, person);
 
         ImGui.SameLine(left + width, spacing);
         ImGui.SetCursorPosY(down);
@@ -738,6 +812,102 @@ public sealed class SearchWindow : Window
         var remove = IconButton("remove", RemoveIcon);
         Tip("Do not look for them anymore");
         return remove;
+    }
+
+    /// <summary>The menu of a right-click on a name, for all that are selected when it is one of them.</summary>
+    private void DrawNameMenu(WatchedPlayer watched, SpotEntry? person)
+    {
+        using var popup = ImRaii.Popup("nameMenu");
+        if (!popup)
+            return;
+
+        var all = _selected.Contains(watched) ? _host.Settings.Watched.Where(_selected.Contains).ToList() : [watched];
+        var one = all.Count == 1;
+        var names = one ? all[0].Name : $"{all.Count} names";
+        ImGui.TextDisabled(names);
+        ImGui.Separator();
+        if (one && person != null)
+        {
+            foreach (var action in SpotClicks.Actions)
+                if (action != SpotAction.Nothing && ImGui.Selectable(action == SpotAction.Arrow && _source.Pointer.IsLocked(person) ? "Let go of the arrow" : SpotClicks.Label(action)))
+                    PersonClick.Do(_host, _source.Pointer, person.Id, action);
+            ImGui.Separator();
+        }
+
+        using (var sound = ImRaii.Menu("Sound"))
+        {
+            if (sound)
+                SoundMenu.Draw(_sounds, all[0].Sound, all.TrueForAll(w => w.Folder != 0) ? "Like the folder" : "Like everybody", names, to =>
+                {
+                    foreach (var player in all)
+                        player.Sound = to;
+                    _host.Save();
+                }, all.Exists(w => w.Sound != all[0].Sound));
+        }
+
+        DrawMoveTo(all);
+        ImGui.Separator();
+        if (one)
+        {
+            if (ImGui.Selectable("Delete name"))
+                _removed.AddRange(all);
+            return;
+        }
+
+        // There is no way back, so many at once take a second click.
+        using var delete = ImRaii.Menu($"Delete {names}");
+        if (delete)
+            if (ImGui.Selectable("Yes, delete them"))
+                _removed.AddRange(all);
+    }
+
+    private void DrawMoveTo(List<WatchedPlayer> names)
+    {
+        var folders = _host.Settings.WatchedFolders;
+        using var menu = ImRaii.Menu("Move to", folders.Count > 0);
+        if (!menu)
+            return;
+
+        WatchedFolder? to = null;
+        var picked = false;
+        foreach (var folder in folders)
+        {
+            if (!ImGui.Selectable($"{folder.Name}##to{folder.Id}", names.TrueForAll(w => w.Folder == folder.Id)))
+                continue;
+
+            to = folder;
+            picked = true;
+        }
+
+        ImGui.Separator();
+        picked |= ImGui.Selectable("No folder", names.TrueForAll(w => w.Folder == 0));
+        if (!picked)
+            return;
+
+        foreach (var name in names.Where(w => w.Folder != (to?.Id ?? 0)))
+            SearchFolders.PutIn(_host.Settings.Watched, folders, name, to);
+        _host.Save();
+    }
+
+    /// <summary>A small icon at the right end of a line that has a sound of its own, or none. Gives how much room it takes.</summary>
+    private static float DrawSoundMark(Vector2 min, Vector2 size, bool silent, int? sound)
+    {
+        if (!silent && sound == null)
+            return 0f;
+
+        var width = ImGui.GetFrameHeight();
+        SpotDraw.Icon(min + new Vector2(size.X - width, 0f), new Vector2(width, size.Y), SpotDraw.Dim, silent || sound == 0 ? SilentIcon : SoundIcon);
+        return width;
+    }
+
+    /// <summary>For the tooltip of a name, when it does not have the sound of everybody.</summary>
+    private string SoundLine(WatchedPlayer watched)
+    {
+        var folder = _host.Settings.WatchedFolders.Find(f => f.Id == watched.Folder);
+        return folder?.Silent == true ? "\nThe folder is silenced"
+            : watched.Sound is { } own ? $"\nSound: {OwnSounds.Label(_host.Settings, own)}"
+            : folder?.Sound is { } shared ? $"\nSound: {OwnSounds.Label(_host.Settings, shared)}, like the folder"
+            : string.Empty;
     }
 
     /// <summary>The menu for the home world. What was picked, empty for any, or null when nothing was.</summary>

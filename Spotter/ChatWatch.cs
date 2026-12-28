@@ -64,11 +64,18 @@ public sealed class ChatWatch : IDisposable
 
     private void PlayPings(IFramework framework)
     {
-        if (_settings.DisableEasterEggs)
+        if (_pings.Empty)
+            return;
+
+        // It was turned off while they still play.
+        if (!PingsEveryTime)
             _pings.Clear();
-        else if (_pings.Due(Environment.TickCount64) is { } sound)
-            GameSounds.Play(sound);
+        else if (_pings.Due(Environment.TickCount64) is { } ping)
+            SpotSounds.Play(ping.Sound, ping.Volume);
     }
+
+    /// <summary>A sound for each word in a message, instead of one for all of them.</summary>
+    private bool PingsEveryTime => _settings.PingEveryMatch || EasterEggs.PingsEveryTime(_settings, _objects[0]?.Name.TextValue);
 
     private void OnMessage(IHandleableChatMessage message)
     {
@@ -83,17 +90,17 @@ public sealed class ChatWatch : IDisposable
                 return;
 
             message.Message = new SeString(payloads);
-            if (IsOwn(message) || found.Find(w => w.Sound > 0) is not { } loud)
+            if (IsOwn(message) && !_settings.PingOwnMessages || found.Find(w => w.Sound > 0) is not { } loud)
                 return;
 
-            if (EasterEggs.PingsEveryTime(_settings, _objects[0]?.Name.TextValue))
+            if (PingsEveryTime)
             {
-                _log($"Chat words were said ({message.LogKind}): {_pings.Add(found.Where(w => w.Sound > 0).Select(w => w.Sound))} sounds.");
+                _log($"Chat words were said ({message.LogKind}): {_pings.Add(found.Where(w => w.Sound > 0).Select(w => new Ping(w.Sound, w.Volume)))} sounds.");
                 return;
             }
 
-            GameSounds.Play(loud.Sound);
-            _log($"A chat word was said ({message.LogKind}): sound {loud.Sound}.");
+            SpotSounds.Play(loud.Sound, loud.Volume);
+            _log($"A chat word was said ({message.LogKind}): {(OwnSounds.IsOwn(loud.Sound) ? "a sound of your own" : $"sound {loud.Sound}")}.");
         }
         catch (Exception ex)
         {

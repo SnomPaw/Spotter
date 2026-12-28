@@ -49,5 +49,12 @@
     <Compile Include="../Spotter/DoublePairs.cs" />
     <Compile Include="../Spotter/LastSeen.cs" />
     <Compile Include="../Spotter/EasterEggs.cs" />
+    <Compile Include="../Spotter/Arrivals.cs" />
+    <Compile Include="../Spotter/OwnSounds.cs" />
+    <Compile Include="../Spotter/ClipView.cs" />
+    <Compile Include="../Spotter/Pcm.cs" />
+    <Compile Include="../Spotter/AudioFile.cs" />
+    <Compile Include="../Spotter/WavePlayer.cs" />
+    <Content Include="tone.mp3" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -13,18 +13,19 @@ namespace Spotter;
 public sealed class WordsWindow : Window
 {
     private static readonly string AddIcon = FontAwesomeIcon.Plus.ToIconString();
-    private static readonly string PlacesIcon = FontAwesomeIcon.Filter.ToIconString();
     private static readonly string RemoveIcon = FontAwesomeIcon.TrashAlt.ToIconString();
 
     private readonly SpotterHost _host;
     private readonly SpotLook _look;
+    private readonly SoundWindow _sounds;
     private string _typed = string.Empty;
 
     public WindowFinder Finder { get; }
 
-    public WordsWindow(SpotterHost host) : base("Chat words###SpotterWords")
+    public WordsWindow(SpotterHost host, SoundWindow sounds) : base("Chat words###SpotterWords")
     {
         _host = host;
+        _sounds = sounds;
         _look = new SpotLook(host.Settings);
         Finder = new WindowFinder(this, "Chat words", host.Login, host.Log);
         Size = new Vector2(375, 260);
@@ -135,16 +136,14 @@ public sealed class WordsWindow : Window
         if (_host.Settings.WordsGlow)
             SpotDraw.Glow(at, text, solid);
         SpotDraw.EdgedText(at, _host.Settings.WordsGlow ? SpotDraw.StyleColor(ImGuiCol.Text) : solid, text);
-        ImGui.Dummy(new Vector2(room, ImGui.GetFrameHeight()));
-        if (text != word.Text)
-            Tip(word.Text);
+        ImGui.InvisibleButton("word", new Vector2(room, ImGui.GetFrameHeight()));
+        Tip($"{(text == word.Text ? string.Empty : $"{word.Text}\n")}Right-click for the volume and custom sounds");
+        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
+            ImGui.OpenPopup("wordMenu");
+        DrawMenu(word);
 
         ImGui.SameLine(soundAt);
-        if (SpotterSettingsUi.PickSound("sound", word.Sound, silent: true) is { } sound)
-        {
-            word.Sound = sound;
-            _host.Save();
-        }
+        SpotterSettingsUi.PickSound("sound", word.Sound, $"\"{word.Text}\"", sound => SetSound(word, sound), silent: true, volume: word.Volume);
 
         ImGui.SameLine(end - ButtonSize.X);
         bool remove;
@@ -154,44 +153,65 @@ public sealed class WordsWindow : Window
         return remove;
     }
 
-    private void DrawOptions()
+    private void SetSound(ChatWord word, int sound)
     {
-        var settings = _host.Settings;
-        if (SpotterSettingsUi.Tick("Whole words only##spotWordsWhole", settings.WordsWhole,
-                "With \"Moon\" in the list, \"Moon!\" and \"moon\" count, but \"Moonlit\" does not.\nCapital letters never matter."))
-        {
-            settings.WordsWhole = !settings.WordsWhole;
-            _host.Save();
-        }
-
-        ImGui.SameLine();
-        if (SpotterSettingsUi.Tick("Glow##spotWordsGlow", settings.WordsGlow,
-                "The words keep the color of the chat and get a glow around them in their own color, instead of being colored."))
-        {
-            settings.WordsGlow = !settings.WordsGlow;
-            _host.Save();
-        }
-
-        DrawPlaces();
+        word.Sound = sound;
+        word.Volume = Math.Min(word.Volume, ChatWord.Loudest(sound));
+        _host.Save();
     }
 
-    /// <summary>Which channels count, in the bottom right corner.</summary>
+    /// <summary>The menu of a right-click on a word. Which sound it has is picked in its line.</summary>
+    private void DrawMenu(ChatWord word)
+    {
+        using var popup = ImRaii.Popup("wordMenu");
+        if (!popup)
+            return;
+
+        ImGui.TextDisabled(word.Text);
+        ImGui.Separator();
+        var percent = (int)MathF.Round(word.Volume * 100f);
+        ImGui.SetNextItemWidth(170f * ImGuiHelpers.GlobalScale);
+        using (ImRaii.Disabled(word.Sound == 0))
+            if (ImGui.SliderInt("##volume", ref percent, 0, (int)(ChatWord.Loudest(word.Sound) * 100f), "Volume %d%%"))
+                word.Volume = Math.Clamp(percent / 100f, 0f, ChatWord.Loudest(word.Sound));
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            _host.Save();
+            SpotSounds.Play(word.Sound, word.Volume);
+        }
+
+        Tip(word.Sound == 0 ? "It has no sound." : "Only for this word. You hear it when you let go.");
+        ImGui.Separator();
+        if (ImGui.Selectable("Custom sound..."))
+            _sounds.Import($"\"{word.Text}\"", sound => SetSound(word, sound));
+        Tip("Pick an mp3 and cut out the part you like");
+        if (OwnSounds.Find(_host.Settings, word.Sound) is { } own && ImGui.Selectable("Edit this sound..."))
+            _sounds.Edit(own);
+        if (_host.Settings.OwnSounds.Count > 0 && ImGui.Selectable("My sounds..."))
+            _sounds.Finder.Show();
+    }
+
+    /// <summary>What counts, and what happens then, under the list.</summary>
+    private void DrawOptions()
+    {
+        if (ImGui.Button("Channels"))
+            ImGui.OpenPopup("wordsPlaces");
+        Tip($"Pick the chat channels\nNow: {ChatPlaces.Text(_host.Settings.WordsNotIn)}");
+        DrawPlaces();
+
+        ImGui.SameLine();
+        if (ImGui.Button("Options"))
+            ImGui.OpenPopup("wordsOptions");
+        DrawMore();
+    }
+
     private void DrawPlaces()
     {
-        var off = _host.Settings.WordsNotIn;
-        ImGui.SameLine();
-        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0f, ImGui.GetContentRegionAvail().X - ButtonSize.X));
-        bool pressed;
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-            pressed = ImGui.Button($"{PlacesIcon}##places", ButtonSize);
-        if (pressed)
-            ImGui.OpenPopup("wordsPlaces");
-        Tip($"Pick the chat channels\nNow: {ChatPlaces.Text(off)}");
-
         using var popup = ImRaii.Popup("wordsPlaces");
         if (!popup)
             return;
 
+        var off = _host.Settings.WordsNotIn;
         ImGui.TextUnformatted("Look for the words in");
         foreach (var place in ChatPlaces.All)
         {
@@ -208,17 +228,37 @@ public sealed class WordsWindow : Window
         ImGui.SameLine();
         if (ImGui.Button("None##places"))
             SetAll(false);
+    }
 
-        ImGui.Separator();
+    private void DrawMore()
+    {
+        using var popup = ImRaii.Popup("wordsOptions");
+        if (!popup)
+            return;
+
         var settings = _host.Settings;
-        var bubbles = settings.WordsInBubbles;
-        if (ImGui.Checkbox("Color in chat bubbles##placeBubbles", ref bubbles))
-        {
-            settings.WordsInBubbles = bubbles;
-            _host.Save();
-        }
+        if (SpotterSettingsUi.Tick("Whole words only##spotWordsWhole", settings.WordsWhole,
+                "With \"Moon\" in the list, \"Moon!\" and \"moon\" count, but \"Moonlit\" does not.\nCapital letters never matter."))
+            Save(() => settings.WordsWhole = !settings.WordsWhole);
+        if (SpotterSettingsUi.Tick("Glow instead of color##spotWordsGlow", settings.WordsGlow,
+                "The words keep the color of the chat and get a glow around them in their own color."))
+            Save(() => settings.WordsGlow = !settings.WordsGlow);
+        if (SpotterSettingsUi.Tick("Also in chat bubbles##spotWordsBubbles", settings.WordsInBubbles,
+                "The words also have their color in the bubbles above people's heads.\nWithout this, they only have it in the chat."))
+            Save(() => settings.WordsInBubbles = !settings.WordsInBubbles);
+        ImGui.Separator();
+        if (SpotterSettingsUi.Tick("Ping on my own messages##spotPingOwn", settings.PingOwnMessages,
+                "Also plays the sound when you say one of the words yourself."))
+            Save(() => settings.PingOwnMessages = !settings.PingOwnMessages);
+        if (SpotterSettingsUi.Tick("Ping for every match##spotPingEvery", settings.PingEveryMatch,
+                $"When the words are in one message more than once, the sound plays that many times, up to {PingQueue.Most}.\nWithout this it plays once per message."))
+            Save(() => settings.PingEveryMatch = !settings.PingEveryMatch);
+    }
 
-        Tip("The words also have their color in the bubbles above people's heads.\nWithout this, they only have it in the chat.");
+    private void Save(Action change)
+    {
+        change();
+        _host.Save();
     }
 
     private void SetAll(bool on)

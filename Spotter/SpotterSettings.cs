@@ -46,6 +46,9 @@ public sealed class SpotterSettings : IPluginConfiguration
     /// <summary>They have a glow in their color, instead of that color itself.</summary>
     public bool WordsGlow { get; set; }
 
+    /// <summary>Sounds from files, that can be picked next to those of the game.</summary>
+    public List<OwnSound> OwnSounds { get; set; } = [];
+
     /// <summary>Where they are not looked for.</summary>
     public List<ChatPlace> WordsNotIn { get; set; } = [];
 
@@ -321,9 +324,15 @@ public sealed class SpotterSettings : IPluginConfiguration
             _ => new Vector4(0.59f, 0.59f, 0.65f, 1f)
         };
 
+    /// <summary>Your own messages can set off the sound of a chat word too.</summary>
+    public bool PingOwnMessages { get; set; }
+
+    /// <summary>A chat word that is in a message more than once plays each time.</summary>
+    public bool PingEveryMatch { get; set; }
+
     /// <summary>None of the <see cref="EasterEggs"/>.</summary>
     public bool DisableEasterEggs { get; set; }
 
     public override string ToString() => $"players {ShowPlayers}, NPCs {ShowNpcs}, sorted by {Sort} ({HiddenSorts.Count} hidden, number {ShowSortNumber}), clicks {Click}/{RightClick}/{ShiftClick}/{ShiftRightClick}, auto-paused by {PausedSort} (reversed {PausedReversed}), worlds {ShowWorld}, sync buttons {ShowSyncButtons}, sync plugins at the top {ShowSyncBar} and {ExtraSyncs.Count} others, who is there twice {(PauseDoubles ? $"only in {KeepSync}" : "left alone")} ({DoublePaused.Count} paused), warnings {ShowWarnings}, profiles hidden {HideProfiles}, opened ones marked {MarkOpenedProfiles} for {OpenedProfileDays} days ({OpenedProfiles.Count} known), who targets me {TrackTargeting}, apart {TargetsApart}, sound {(TargetSound ? TargetSoundNumber : "off")} again after {TargetSoundAgain} s, " +
-           FormattableString.Invariant($"fixed width {FixedWidth}, small buttons {SmallButtons}, dot {(TargetDot ? FormattableString.Invariant($"size {TargetDotSize:0.#}, height {TargetDotHeight:0.0#}, color {TargetDotColor:0.00}, edge {TargetDotEdge}") : "off")}, background {Opacity:0.00} and {TargetsOpacity:0.00}, fades {FadeOut} to {FadedOpacity:0.00} and {TargetsFadeOut} to {TargetsFadedOpacity:0.00}, colors {Background:0.00} and {TargetsBackground:0.00}, buttons {ButtonColor:0.00}, eye in the bar {BarEye}, symbol {BarSymbol:X4}, like the bar {BarEyeLikeBar}, names in the game: PlayerSync {PlayerSyncNames}, Lightless {LightlessNames}, Snowcloak {SnowcloakNames}, Laci {LaciNames}, other {OtherSyncNames}, not friends {NamesKeepFriends}, not party {NamesKeepParty}, tags {NamesColorTag}, titles {NamesColorTitle}, player search {Watched.Count} names and {WatchedFolders.Count} folders, color {WatchedColor:0.00}, in the game {WatchedNames}, maps {WatchedMaps}, sound {(WatchedSound ? WatchedSoundNumber : "off")}, chat words {Words.Count} (whole {WordsWhole}, glow {WordsGlow}, in {ChatPlaces.Text(WordsNotIn)}, in bubbles {WordsInBubbles}), easter eggs {!DisableEasterEggs}");
+           FormattableString.Invariant($"fixed width {FixedWidth}, small buttons {SmallButtons}, dot {(TargetDot ? FormattableString.Invariant($"size {TargetDotSize:0.#}, height {TargetDotHeight:0.0#}, color {TargetDotColor:0.00}, edge {TargetDotEdge}") : "off")}, background {Opacity:0.00} and {TargetsOpacity:0.00}, fades {FadeOut} to {FadedOpacity:0.00} and {TargetsFadeOut} to {TargetsFadedOpacity:0.00}, colors {Background:0.00} and {TargetsBackground:0.00}, buttons {ButtonColor:0.00}, eye in the bar {BarEye}, symbol {BarSymbol:X4}, like the bar {BarEyeLikeBar}, names in the game: PlayerSync {PlayerSyncNames}, Lightless {LightlessNames}, Snowcloak {SnowcloakNames}, Laci {LaciNames}, other {OtherSyncNames}, not friends {NamesKeepFriends}, not party {NamesKeepParty}, tags {NamesColorTag}, titles {NamesColorTitle}, player search {Watched.Count} names and {WatchedFolders.Count} folders, color {WatchedColor:0.00}, in the game {WatchedNames}, maps {WatchedMaps}, sound {(WatchedSound ? WatchedSoundNumber : "off")}, chat words {Words.Count} (whole {WordsWhole}, glow {WordsGlow}, in {ChatPlaces.Text(WordsNotIn)}, in bubbles {WordsInBubbles}, own messages {PingOwnMessages}, every match {PingEveryMatch}), own sounds {OwnSounds.Count}, folders silenced {WatchedFolders.FindAll(f => f.Silent).Count}, easter eggs {!DisableEasterEggs}");
 }

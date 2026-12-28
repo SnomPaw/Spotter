@@ -12,7 +12,12 @@ public static class PersonClick
         if (!left && !right)
             return;
 
-        switch (SpotClicks.Of(host.Settings, !left, ImGui.GetIO().KeyShift))
+        Do(host, pointer, id, SpotClicks.Of(host.Settings, !left, ImGui.GetIO().KeyShift));
+    }
+
+    public static void Do(SpotterHost host, SpotPointer pointer, ulong id, SpotAction action)
+    {
+        switch (action)
         {
             case SpotAction.Arrow:
                 pointer.Toggle(id);
@@ -22,6 +27,9 @@ public static class PersonClick
                 break;
             case SpotAction.Tell:
                 SpotTell.Start(host, id);
+                break;
+            case SpotAction.Plate:
+                SpotPlate.Open(host, id);
                 break;
         }
     }

@@ -68,7 +68,7 @@ public sealed class SpotterWindow : Window, IDisposable
     /// For the player search. People at the edge of what the game shows come and go all the time, and those of a group show up
     /// one after the other within a few seconds.
     /// </summary>
-    private readonly TargetChime _arrivals = new(60, 5, true);
+    private readonly Arrivals _arrivals = new();
     private readonly PlayerChecks _checks;
 
     /// <summary>
@@ -187,13 +187,14 @@ public sealed class SpotterWindow : Window, IDisposable
         Paused = new PausedWindow(host, new PausedWindowSource(_pointer, ScanWhenDue, () => _paused, Resume, LetGoWhenClosed));
         _gameSearch = new GameSearch(host.Data, host.Gui, host.Log);
         _checks = new PlayerChecks(_gameSearch, host.Log);
-        Search = new SearchWindow(host, new SearchWindowSource(_pointer, ScanWhenDue, () => _watched, w => _lastSeen.Text(w, WorldNow(), DateTime.UtcNow), _checks, () =>
+        Sounds = SpotterSettingsUi.Sounds = new SoundWindow(host);
+        Search = new SearchWindow(host, Sounds, new SearchWindowSource(_pointer, ScanWhenDue, () => _watched, (w, brief) => _lastSeen.Text(w, WorldNow(), DateTime.UtcNow, brief), _checks, () =>
         {
             _alreadyHere = true;
             _nextScan = _nextLook = 0;
         }, LetGoWhenClosed));
 
-        Words = new WordsWindow(host);
+        Words = new WordsWindow(host, Sounds);
         Dot = new DotWindow(host);
         Options = new OptionsWindow(host);
         var windows = new GameWindows(host.Log);
@@ -234,10 +235,13 @@ public sealed class SpotterWindow : Window, IDisposable
     /// <summary>The words that are noticed in the chat, in a window of their own. To be added as well.</summary>
     public WordsWindow Words { get; }
 
+    /// <summary>The sounds from files, in a window of their own. To be added as well.</summary>
+    public SoundWindow Sounds { get; }
+
     /// <summary>The dot on who targets you, in a window of its own. To be added as well.</summary>
     public DotWindow Dot { get; }
 
-    /// <summary>What was typed behind Spotter's command: "target" or "ptom" for who targeted you, "paused", "search", "chat", "dot", "options", else Spotter itself.</summary>
+    /// <summary>What was typed behind Spotter's command: "target" or "ptom" for who targeted you, "paused", "search", "chat", "sounds", "dot", "options", else Spotter itself.</summary>
     public void Command(string words)
     {
         switch (words.Trim().ToLowerInvariant())
@@ -253,6 +257,9 @@ public sealed class SpotterWindow : Window, IDisposable
                 break;
             case "chat":
                 Words.Finder.Find();
+                break;
+            case "sounds" or "sound":
+                Sounds.Finder.Find();
                 break;
             case "dot" or "dots":
                 Dot.Finder.Find();
@@ -278,6 +285,7 @@ public sealed class SpotterWindow : Window, IDisposable
         if (_doubles.Status is { } doubles)
             _host.Log(doubles);
         _host.Log(_names.Status);
+        _host.Log($"Player search: {_lastSeen.Count} of {_host.Settings.Watched.Count} names were near you since you logged in.");
     }
 
     /// <summary>The windows that were open the last time come back once you are in the game, and from then on it is remembered which are.</summary>
@@ -355,6 +363,8 @@ public sealed class SpotterWindow : Window, IDisposable
             RememberWindows();
         TargetMemory.Keep(_targeting.Visits);
         _host.Log($"Unloaded with {Finder.Where}; {Targets.Finder.Where}; {Paused.Finder.Where}; {Search.Finder.Where}; {Words.Finder.Where}; {Dot.Finder.Where}; {Options.Finder.Where}.");
+        Sounds.Dispose();
+        SpotterSettingsUi.Sounds = null;
         _barEye.Dispose();
         _dots.Dispose();
         _names.Dispose();
@@ -472,7 +482,7 @@ public sealed class SpotterWindow : Window, IDisposable
             LogGaps(targeting, time);
             _chime.SamePersonSeconds = _host.Settings.TargetSoundAgain;
             if (_chime.Due(targeting, time) && _host.Settings.TargetSound)
-                GameSounds.Play(_host.Settings.TargetSoundNumber);
+                SpotSounds.Play(_host.Settings.TargetSoundNumber);
         }
         catch (Exception ex)
         {
@@ -523,16 +533,19 @@ public sealed class SpotterWindow : Window, IDisposable
             return;
 
         var watched = players.Where(p => p.Watched).ToList();
+        foreach (var name in _host.Settings.Watched.Where(w => watched.Exists(w.Is)))
+            _checks.IsHere(name);
         uint zone = _host.Client.TerritoryType;
         _lastSeen.See(watched, _host.Settings.Watched, zone, () => _gameSearch.MapName(zone), WorldNow(), DateTime.UtcNow);
-        var arrived = _arrivals.Due(watched, DateTime.UtcNow) && !_alreadyHere;
+        var sounds = _arrivals.Due(watched, p => OwnSounds.For(_host.Settings, p), DateTime.UtcNow);
+        var before = _alreadyHere;
         _alreadyHere = false;
-        if (!arrived)
+        if (before || sounds.Count == 0)
             return;
 
-        _host.Log("Somebody from the player search came near.");
+        _host.Log($"Somebody from the player search came near{(!_host.Settings.WatchedSound ? string.Empty : sounds.TrueForAll(s => s == 0) ? ", without a sound" : sounds.Exists(OwnSounds.IsOwn) ? ", with a sound of your own" : string.Empty)}.");
         if (_host.Settings.WatchedSound)
-            GameSounds.Play(_host.Settings.WatchedSoundNumber);
+            sounds.ForEach(s => SpotSounds.Play(s));
     }
 
     /// <summary>Not in group pose or PvP: the sync plugins do not always have everybody there.</summary>

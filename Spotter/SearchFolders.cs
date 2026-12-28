@@ -14,6 +14,12 @@ public sealed class WatchedFolder
 
     /// <summary>Its names are not shown.</summary>
     public bool Closed { get; set; }
+
+    /// <summary>The sound for everybody in it who has none of their own, or null for the one of the list.</summary>
+    public int? Sound { get; set; }
+
+    /// <summary>No sound at all for anybody in it.</summary>
+    public bool Silent { get; set; }
 }
 
 /// <summary>One line of the player search: a folder or a name.</summary>
@@ -82,12 +88,17 @@ public static class SearchFolders
     }
 
     /// <summary>
-    /// The name that is held goes where the mouse is. Over an open folder that is the first place in it. A closed one takes it
-    /// only when it is let go there (<see cref="PutIn"/>), or nobody could be dragged past it.
+    /// The name that is held goes where the mouse is. Over an open folder that is the first place in it, and over the one it is
+    /// in already it goes on to the last place of the open one above. A closed one takes it only when it is let go there
+    /// (<see cref="PutIn"/>), or nobody could be dragged past it.
     /// </summary>
+    /// <param name="upper">
+    /// The mouse is on the upper half of that line. A name moves past another one in the middle of it, so from another folder
+    /// there is a place for it on both sides, also above the first and below the last.
+    /// </param>
     /// <param name="over">The line the mouse is on, or null when it is below the last one.</param>
     /// <returns>Whether that changed anything.</returns>
-    public static bool Drag(List<WatchedPlayer> players, List<WatchedFolder> folders, WatchedPlayer held, SearchLine? over)
+    public static bool Drag(List<WatchedPlayer> players, List<WatchedFolder> folders, WatchedPlayer held, SearchLine? over, bool upper)
     {
         switch (over)
         {
@@ -95,13 +106,29 @@ public static class SearchFolders
                 if (other == held)
                     return false;
 
+                var before = players.IndexOf(held);
+                players.RemoveAt(before);
+                var place = players.IndexOf(other) + (upper ? 0 : 1);
+                players.Insert(place, held);
+                // Next to it on that side already.
+                if (place == before && held.Folder == other.Folder)
+                    return false;
+
                 held.Folder = other.Folder;
-                SpotButtons.Move(players, held, other);
                 return true;
 
             case { Folder: { } folder }:
-                if (folder.Closed || folder.Id == held.Folder)
+                if (folder.Closed)
                     return false;
+
+                if (folder.Id == held.Folder)
+                {
+                    if (folders.IndexOf(folder) is not (> 0 and var number) || folders[number - 1].Closed)
+                        return false;
+
+                    PutIn(players, folders, held, folders[number - 1]);
+                    return true;
+                }
 
                 held.Folder = folder.Id;
                 players.Remove(held);

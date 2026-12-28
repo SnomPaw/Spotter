@@ -115,6 +115,13 @@ public sealed class PlayerChecks(IGameSearch game, Action<string> log)
 
     public CheckAnswer? Answer(WatchedPlayer watched) => _answers.GetValueOrDefault(watched);
 
+    /// <summary>They are near you, so that they were not found before is not true anymore.</summary>
+    public void IsHere(WatchedPlayer watched)
+    {
+        if (Answer(watched) is { State: CheckState.NotFound })
+            _answers.Remove(watched);
+    }
+
     public bool Asking(WatchedPlayer watched) => _search?.For == watched;
 
     public bool Waiting(WatchedPlayer watched) => _waiting.Contains(watched);

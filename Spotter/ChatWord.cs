@@ -12,8 +12,14 @@ public sealed class ChatWord
 
     public Vector3 Color { get; set; } = DefaultColor;
 
-    /// <summary>1 to 16, as in the chat (se.1 to se.16), or 0 for none.</summary>
+    /// <summary>1 to 16, as in the chat (se.1 to se.16), 0 for none, or the number of an <see cref="OwnSound"/>.</summary>
     public int Sound { get; set; } = DefaultSound;
+
+    /// <summary>Of that sound, 1 for as loud as it is. Up to <see cref="Loudest"/>.</summary>
+    public float Volume { get; set; } = 1f;
+
+    /// <summary>One of the game cannot be louder than it is.</summary>
+    public static float Loudest(int sound) => OwnSounds.IsOwn(sound) ? 2f : 1f;
 
     public static Vector3 DefaultColor => new(1f, 0.85f, 0.2f);
 

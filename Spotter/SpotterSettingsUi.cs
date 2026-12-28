@@ -42,6 +42,9 @@ public static class SpotterSettingsUi
     /// <summary>Somebody is in the options, so the windows do not fade.</summary>
     public static bool WindowsShownInUse => ImGui.GetFrameCount() - (long)_inUseFrame <= 1;
 
+    /// <summary>Where a sound of your own is made, for the menus to pick one.</summary>
+    public static SoundWindow? Sounds { get; set; }
+
     public static void ShowWindowsInUse() => _inUseFrame = ImGui.GetFrameCount();
 
     public static void Draw(SpotterHost host)
@@ -331,6 +334,8 @@ public static class SpotterSettingsUi
             Set(() => settings.Click = click);
         if (PickAction("Right-click##spotRightClick", settings.RightClick) is { } right)
             Set(() => settings.RightClick = right);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("In the player search, a right-click opens a menu with all of these instead.");
         if (PickAction("Shift-click##spotShiftClick", settings.ShiftClick) is { } shift)
             Set(() => settings.ShiftClick = shift);
         if (PickAction("Shift-right-click##spotShiftRightClick", settings.ShiftRightClick) is { } shiftRight)
@@ -734,11 +739,11 @@ public static class SpotterSettingsUi
             save();
         }
 
-        if (PickSound("spotSound", settings.TargetSoundNumber) is { } picked)
+        PickSound("spotSound", settings.TargetSoundNumber, "who targets you", picked =>
         {
             settings.TargetSoundNumber = picked;
             save();
-        }
+        });
 
         using (ImRaii.Disabled(!settings.TargetSound))
         {
@@ -767,22 +772,31 @@ public static class SpotterSettingsUi
         }
     }
 
-    /// <summary>The menu with the game's sounds and a button to hear the one that is picked. The new one, or null.</summary>
+    /// <summary>The menu with all sounds, one to make a new one from a file, and a button to hear the one that is picked.</summary>
+    /// <param name="forWhat">For the title of the window where a file is cut.</param>
+    /// <param name="set">Gets the new one, which can be later when it is cut first.</param>
     /// <param name="room">When something comes behind it in the line, how much that needs. The menu gets a bit narrower for it.</param>
     /// <param name="silent">"No sound" can be picked too, which is 0.</param>
-    public static int? PickSound(string id, int sound, float room = 0f, bool silent = false)
+    /// <param name="volume">For the button, 1 for as loud as it is.</param>
+    public static void PickSound(string id, int sound, string forWhat, Action<int> set, float room = 0f, bool silent = false, float volume = 1f)
     {
         int? picked = null;
         var width = 100f * ImGuiHelpers.GlobalScale;
         if (room > 0f)
             width = Math.Clamp(ImGui.GetContentRegionAvail().X - room - ImGui.GetFrameHeight() * 1.3f - ImGui.GetStyle().ItemSpacing.X, width * 0.84f, width);
         ImGui.SetNextItemWidth(width);
-        using (var combo = ImRaii.Combo($"##{id}Number", sound == 0 ? "No sound" : $"Sound {sound}"))
+        using (var combo = ImRaii.Combo($"##{id}Number", OwnSounds.Label(SpotSounds.Settings, sound)))
         {
             if (combo)
             {
                 if (silent && ImGui.Selectable("No sound", sound == 0))
                     picked = 0;
+                foreach (var own in SpotSounds.Settings.OwnSounds)
+                    if (ImGui.Selectable($"{own.Name}##own{own.Id}", own.Id == sound))
+                        picked = own.Id;
+                if (ImGui.Selectable("Custom..."))
+                    Sounds?.Import(forWhat, set);
+                Hint("Pick an mp3 and cut out the part you like");
                 for (var number = 1; number <= GameSounds.Count; number++)
                     if (ImGui.Selectable($"Sound {number}", number == sound))
                         picked = number;
@@ -790,7 +804,7 @@ public static class SpotterSettingsUi
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(sound == 0 ? "The game's own chat sounds" : $"The game's own chat sounds. This one is <se.{sound}>.");
+            ImGui.SetTooltip(sound == 0 ? "The game's own chat sounds, and yours" : OwnSounds.IsOwn(sound) ? OwnSounds.Label(SpotSounds.Settings, sound) : $"The game's own chat sounds, and yours. This one is <se.{sound}>.");
 
         ImGui.SameLine();
         bool play;
@@ -798,10 +812,16 @@ public static class SpotterSettingsUi
         using (ImRaii.PushFont(UiBuilder.IconFont))
             play = ImGui.Button($"{PlayIcon}##{id}Play");
         if (play)
-            GameSounds.Play(sound);
+            SpotSounds.Play(sound, volume);
+        Hint("Hear this sound");
+        if (picked is { } other)
+            set(other);
+    }
+
+    private static void Hint(string text)
+    {
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Hear this sound");
-        return picked;
+            ImGui.SetTooltip(text);
     }
 
     /// <summary>What happens when somebody from the player search comes near, in one line at the bottom of that window.</summary>
@@ -829,6 +849,7 @@ public static class SpotterSettingsUi
         ImGui.SameLine();
         if (Tick("Sound##spotWatchedSound", settings.WatchedSound,
                 "Plays when one of them comes near, also while Spotter is closed. Off in PvP.\n" +
+                "Right-click a name or a folder in the list to give it another sound. Without this tick, all of them are silent.\n" +
                 "A group that comes together makes one sound.\nThe same person can only set it off again after they were gone for a minute."))
         {
             settings.WatchedSound = !settings.WatchedSound;
@@ -836,11 +857,11 @@ public static class SpotterSettingsUi
         }
 
         ImGui.SameLine();
-        if (PickSound("spotWatchedSound", settings.WatchedSoundNumber, room) is not { } picked)
-            return;
-
-        settings.WatchedSoundNumber = picked;
-        save();
+        PickSound("spotWatchedSound", settings.WatchedSoundNumber, "the player search", picked =>
+        {
+            settings.WatchedSoundNumber = picked;
+            save();
+        }, room);
     }
 
     /// <summary>

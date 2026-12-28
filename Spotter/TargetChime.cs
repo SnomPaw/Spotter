@@ -38,26 +38,27 @@ public sealed class TargetChime(double samePersonSeconds = 30, double pauseSecon
     /// <summary>To be called with everyone it is about, also while the sound is off, so turning it on stays quiet.</summary>
     public bool Due(IReadOnlyCollection<SpotEntry> people, DateTime now)
     {
-        var samePerson = TimeSpan.FromSeconds(SamePersonSeconds);
-        foreach (var old in _last.Where(p => now - p.Value > samePerson && !(p.Value == _before && now - p.Value < LongestLook)).Select(p => p.Key).ToList())
-            _last.Remove(old);
-
-        var someoneNew = false;
-        foreach (var person in people)
-        {
-            someoneNew |= !_last.ContainsKey(person.Key);
-            _last[person.Key] = now;
-        }
-
-        _before = now;
-
-        if (!someoneNew)
+        if (Newcomers(people, now).Count == 0)
             return false;
 
         var due = now - _pauseSince >= _pause;
         if (due || together)
             _pauseSince = now;
         return due;
+    }
+
+    /// <summary>Who is new among them. Instead of <see cref="Due"/>, not together with it.</summary>
+    public List<SpotEntry> Newcomers(IReadOnlyCollection<SpotEntry> people, DateTime now)
+    {
+        var samePerson = TimeSpan.FromSeconds(SamePersonSeconds);
+        foreach (var old in _last.Where(p => now - p.Value > samePerson && !(p.Value == _before && now - p.Value < LongestLook)).Select(p => p.Key).ToList())
+            _last.Remove(old);
+
+        var newcomers = people.Where(p => !_last.ContainsKey(p.Key)).ToList();
+        foreach (var person in people)
+            _last[person.Key] = now;
+        _before = now;
+        return newcomers;
     }
 
     /// <summary>A time in words, for the options.</summary>

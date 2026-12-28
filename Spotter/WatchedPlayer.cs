@@ -15,6 +15,9 @@ public sealed class WatchedPlayer
     /// <summary>The <see cref="WatchedFolder.Id"/> of the folder they are in, or 0.</summary>
     public int Folder { get; set; }
 
+    /// <summary>A sound only for them (0 for none), or null for that of the folder or of everybody. See <see cref="OwnSounds.For(SpotterSettings, WatchedPlayer)"/>.</summary>
+    public int? Sound { get; set; }
+
     public bool Is(SpotEntry person) => Is(person.Name, person.World);
 
     public bool Is(string name, string world)

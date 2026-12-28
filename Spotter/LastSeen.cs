@@ -46,17 +46,27 @@ public sealed class LastSeen
 
     /// <summary>One line about it, or null when they were not seen.</summary>
     /// <param name="world">The one you are on now. Another one is named.</param>
-    public string? Text(WatchedPlayer watched, string world, DateTime now)
+    /// <param name="brief">For where there is little room.</param>
+    public string? Text(WatchedPlayer watched, string world, DateTime now, bool brief = false)
     {
         if (!_last.TryGetValue(watched, out var last) || last.Name != watched.Name || last.From != watched.World)
             return null;
 
         var where = last.World.Length == 0 || last.World == world ? last.Place
             : last.Place.Length == 0 ? last.World : $"{last.Place} ({last.World})";
+        if (brief)
+            return $"Seen {Brief(now - last.When)}{(where.Length > 0 ? $": {where}" : string.Empty)}";
+
         return $"Last seen {Ago(now - last.When)}{(where.Length > 0 ? $", {where}" : string.Empty)}";
     }
 
+    /// <summary>How many of them were seen.</summary>
+    public int Count => _last.Count;
+
     public void Forget() => _last.Clear();
+
+    private static string Brief(TimeSpan time)
+        => time < TimeSpan.FromMinutes(1) ? "just now" : time < TimeSpan.FromHours(1) ? $"{time.Minutes} min ago" : $"{(int)time.TotalHours} h {time.Minutes} min ago";
 
     private static string Ago(TimeSpan time)
     {

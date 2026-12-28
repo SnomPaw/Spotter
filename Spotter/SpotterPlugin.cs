@@ -33,7 +33,7 @@ public sealed class SpotterPlugin : IDalamudPlugin
     private readonly ChatBubbles _bubbles;
 
     public SpotterPlugin(IDalamudPluginInterface plugin, ICommandManager commands, IObjectTable objects, ITargetManager targets,
-        IClientState client, IFramework framework, IDtrBar serverBar, IGameGui gui, INamePlateGui namePlates, IDataManager data, IChatGui chat, IGameInteropProvider interop, IPluginLog dalamudLog)
+        IClientState client, IFramework framework, IDtrBar serverBar, IGameGui gui, INamePlateGui namePlates, IDataManager data, IGameConfig config, IChatGui chat, IGameInteropProvider interop, IPluginLog dalamudLog)
     {
         _plugin = plugin;
         _commands = commands;
@@ -46,6 +46,7 @@ public sealed class SpotterPlugin : IDalamudPlugin
                      .Select(p => $"{p.Name} {p.Version}").DefaultIfEmpty("no sync plugin or Penumbra")) + ".");
         _log.Add($"Settings: {settings}");
 
+        SpotSounds.Start(plugin.GetPluginConfigDirectory(), settings, config, _log.Add);
         var watch = new SettingsWatch(settings, _log.Add);
         _spotter = new SpotterWindow(new SpotterHost(plugin, objects, targets, client, framework, serverBar, gui, namePlates, data, commands, new LoginWatch(client, objects), settings,
             () =>
@@ -60,6 +61,7 @@ public sealed class SpotterPlugin : IDalamudPlugin
         _windows.AddWindow(_spotter.Search);
         _windows.AddWindow(_spotter.Words);
         _windows.AddWindow(_spotter.Dot);
+        _windows.AddWindow(_spotter.Sounds);
         _words = new ChatWatch(chat, objects, framework, settings, _log.Add);
         _bubbles = new ChatBubbles(interop, settings, _log.Add);
 
@@ -92,6 +94,7 @@ public sealed class SpotterPlugin : IDalamudPlugin
         _bubbles.Dispose();
         _words.Dispose();
         _spotter.Dispose();
+        SpotSounds.Stop();
         _log.Dispose();
     }
 

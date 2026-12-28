@@ -78,7 +78,11 @@ public sealed class SlappyPairs(Action<string> log)
     private string _lastProblem = string.Empty;
 
     /// <summary>What is needed of the plugin.</summary>
-    private sealed record Inside(object Plugin, MethodInfo Access, PropertyInfo Prefs, MethodInfo Mute, MethodInfo Save);
+    /// <param name="Sender">Whose sounds a character's are: what their mute is kept under, and whether they are paired with a code.</param>
+    /// <param name="Heard">Until when somebody was heard, or 0 when it does not know that anymore.</param>
+    /// <param name="Override">What you set for somebody themselves, or null.</param>
+    private sealed record Inside(object Plugin, IDictionary Around, object Roster, MethodInfo Sender, object Sounds, MethodInfo Heard, MethodInfo Override,
+        PropertyInfo AllMuted, MethodInfo Mute, MethodInfo Save);
 
     /// <summary>For the log.</summary>
     public string Status => !_loaded ? "not loaded" : _inside != null ? "found, with its sounds" : "found, without its sounds";
@@ -114,7 +118,7 @@ public sealed class SlappyPairs(Action<string> log)
             if (_inside is not { } inside)
                 return false;
 
-            inside.Mute.Invoke(inside.Plugin, [pair.Key, muted, pair.Direct ? null : name]);
+            inside.Mute.Invoke(inside.Sounds, [pair.Key, muted, pair.Direct ? null : name]);
             inside.Save.Invoke(inside.Plugin, null);
             return true;
         }
@@ -138,35 +142,22 @@ public sealed class SlappyPairs(Action<string> log)
 
     private void Read(Inside inside)
     {
-        if (PluginInsides.Field(inside.Plugin, "remotes") is not IDictionary { Count: > 0 } around)
+        if (inside.Around.Count == 0)
             return;
 
-        var peers = PluginInsides.Field(inside.Plugin, "syncPeers") as IDictionary;
-        var channels = PluginInsides.Field(inside.Plugin, "pairChannels") as IDictionary;
-        var prefs = inside.Prefs.GetValue(inside.Plugin);
-        var muted = prefs == null ? null : PluginInsides.Field(prefs, "Overrides") as IReadOnlyDictionary<string, bool>;
-        var all = prefs != null && PluginInsides.Field(prefs, "AllMuted") is true;
+        var all = inside.AllMuted.GetValue(inside.Sounds) is true;
         var now = DateTime.UtcNow;
         var ticks = Environment.TickCount64;
-        foreach (var one in around.Values)
+        foreach (var one in inside.Around.Values)
         {
-            if (one == null || PluginInsides.Field(one, "Owner") is not nint address || address == 0 ||
-                PluginInsides.Field(one, "Uid") is not string { Length: > 0 } uid)
+            // Without an id it is somebody who may not be heard.
+            if (one == null || PluginInsides.Read(one, "Owner") is not nint address || address == 0 ||
+                inside.Sender.Invoke(inside.Roster, [address]) is not ValueTuple<string, bool> { Item1.Length: > 0 } sender)
                 continue;
 
-            var direct = inside.Access.Invoke(inside.Plugin, [uid])?.ToString() switch { "Direct" => true, "Auto" => false, _ => (bool?)null };
-            if (direct is not { } withCode)
-                continue;
-
-            // Those it paired by itself go by their character instead of their code.
-            var key = withCode ? uid : peers?[uid] is { } peer ? PluginInsides.Field(peer, "Ident") as string : null;
-            if (string.IsNullOrEmpty(key))
-                continue;
-
-            DateTime? until = channels?[key] is { } channel && PluginInsides.Read(channel, "Until") is long and > 0 and var end
-                ? now.AddMilliseconds(end - ticks)
-                : null;
-            _pairs[address] = new SlappyPair(key, withCode, _sounds.Of(key, until, now), muted?.GetValueOrDefault(key) is true, all);
+            var (key, direct) = sender;
+            DateTime? until = inside.Heard.Invoke(inside.Sounds, [key]) is long and > 0 and var end ? now.AddMilliseconds(end - ticks) : null;
+            _pairs[address] = new SlappyPair(key, direct, _sounds.Of(key, until, now), inside.Override.Invoke(inside.Sounds, [key]) is true, all);
         }
     }
 
@@ -183,14 +174,15 @@ public sealed class SlappyPairs(Action<string> log)
         if (plugin == null)
             return;
 
-        var type = plugin.GetType();
-        if (type.GetMethod("SenderAccess", Any, [typeof(string)]) is { } access && type.GetProperty("AudioPrefs", Any) is { } prefs &&
-            type.GetMethod("SetPairMute", Any, [typeof(string), typeof(bool?), typeof(string)]) is { } mute &&
-            type.GetMethod("Save", Any, Type.EmptyTypes) is { } save && PluginInsides.HasField(type, "remotes") &&
-            PluginInsides.HasField(type, "syncPeers") && PluginInsides.HasField(type, "pairChannels"))
-            _inside = new Inside(plugin, access, prefs, mute, save);
+        if (PluginInsides.Field(plugin, "pairs") is { } pairs && PluginInsides.Field(pairs, "remotes") is IDictionary around &&
+            PluginInsides.Field(plugin, "pairRoster") is { } roster && roster.GetType().GetMethod("SenderOf", Any, [typeof(nint)]) is { } sender &&
+            PluginInsides.Field(plugin, "pairSounds") is { } sounds && sounds.GetType() is var type &&
+            type.GetMethod("HeardUntil", Any, [typeof(string)]) is { } heard && type.GetMethod("Override", Any, [typeof(string)]) is { } set &&
+            type.GetProperty("AllMuted", Any) is { } all && type.GetMethod("Mute", Any, [typeof(string), typeof(bool?), typeof(string)]) is { } mute &&
+            plugin.GetType().GetMethod("Save", Any, Type.EmptyTypes) is { } save)
+            _inside = new Inside(plugin, around, roster, sender, sounds, heard, set, all, mute, save);
         else
-            Problem($"{Name} keeps its sounds in another way than Spotter knows, so they are left out. Versions from before 20 December 2026 have no mute yet.");
+            Problem($"{Name} keeps its sounds in another way than Spotter knows, so they are left out. It has to be 0.2.13 or a bit newer.");
     }
 
     private void Failed(string what, Exception ex)
